@@ -1,0 +1,30 @@
+{
+  "name": "api-instituicao-bloom",
+  "version": "4.0.0",
+  "description": "API de Instituição Bloom V4 - gestão institucional, feed, comunicados, eventos gratuitos e pagos, pagamentos Pix e integração com a API de Estudante.",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js",
+    "dev": "node --watch app.js",
+    "test": "node --test",
+    "check": "node scripts-check.js"
+  },
+  "engines": {
+    "node": ">=18.18.0"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.1.0",
+    "knex": "^3.1.0",
+    "mysql2": "^3.14.0",
+    "swagger-ui-express": "^5.0.1",
+    "yaml": "^2.7.0",
+    "@azure/storage-blob": "^12.27.0",
+    "multer": "^2.0.2",
+    "socket.io": "4.8.4",
+    "qrcode": "^1.5.4"
+  }
+}

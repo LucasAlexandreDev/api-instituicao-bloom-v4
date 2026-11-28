@@ -1,0 +1,6176 @@
+openapi: 3.0.3
+info:
+  title: Bloom - API de Instituição V4
+  version: 4.0.0
+  description: Gestao institucional da aplicação Bloom.
+servers:
+  - url: http://localhost:8082/v1/bloom/instituicao
+    description: Ambiente local
+security:
+  - bearerAuth: []
+tags:
+  - name: Onboarding
+  - name: Instituicao
+  - name: Funcionarios
+  - name: Catalogos
+  - name: Cursos e estrutura academica
+  - name: Grade horaria
+  - name: Eventos e comunicados
+  - name: Redes de apoio
+  - name: Saude
+  - name: Integracoes
+  - name: Feed institucional
+  - name: Pagamentos e reembolsos
+paths:
+  /cadastro/status:
+    get:
+      operationId: get_cadastro_status
+      tags:
+        - Onboarding
+      summary: Verificar se o Administrador ja cadastrou sua instituicao
+      responses:
+        "200":
+          description: Situacao do cadastro
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Token ausente ou invalido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /cadastro-conta:
+    post:
+      operationId: post_cadastro_conta
+      tags:
+        - Onboarding
+      summary: Cadastrar conta administrativa e instituicao em uma operacao publica
+      description: Rota publica sem JWT. Cria o Administrador pendente na API de
+        Autenticacao, registra a instituicao e o vinculo de Administrador
+        principal e depois ativa a conta.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - dados_usuario
+                - dados_instituicao
+                - definicao_senha
+              properties:
+                dados_usuario:
+                  type: object
+                  required:
+                    - nome_completo
+                    - email
+                    - cargo
+                  properties:
+                    nome_completo:
+                      type: string
+                      maxLength: 150
+                    email:
+                      type: string
+                      format: email
+                      maxLength: 254
+                    cargo:
+                      type: string
+                      maxLength: 80
+                      description: Cargo declarado pelo responsavel no formulario. O vinculo
+                        administrativo inicial recebe o cargo de sistema
+                        Coordenador, retornado separadamente.
+                dados_instituicao:
+                  type: object
+                  required:
+                    - nome_instituicao
+                    - segmento_educacional
+                    - telefone
+                    - estado
+                    - cidade
+                  properties:
+                    nome_instituicao:
+                      type: string
+                      maxLength: 150
+                    segmento_educacional:
+                      type: array
+                      minItems: 1
+                      uniqueItems: true
+                      items:
+                        oneOf:
+                          - type: string
+                          - type: integer
+                    telefone:
+                      type: string
+                      maxLength: 20
+                    email:
+                      type: string
+                      format: email
+                      nullable: true
+                    descricao:
+                      type: string
+                      nullable: true
+                    logo:
+                      type: string
+                      format: uri
+                      nullable: true
+                    foto_da_unidade:
+                      type: string
+                      format: uri
+                      nullable: true
+                    site:
+                      type: string
+                      format: uri
+                      nullable: true
+                    estado:
+                      oneOf:
+                        - type: string
+                        - type: integer
+                    cidade:
+                      oneOf:
+                        - type: string
+                        - type: integer
+                    codigo_ibge_estado:
+                      type: integer
+                      example: 35
+                    codigo_ibge_cidade:
+                      type: integer
+                      example: 3525003
+                    ids_segmentos:
+                      type: array
+                      uniqueItems: true
+                      items:
+                        type: integer
+                        minimum: 1
+                definicao_senha:
+                  type: object
+                  required:
+                    - senha
+                    - confirmar_senha
+                  properties:
+                    senha:
+                      type: string
+                      minLength: 8
+                      maxLength: 72
+                      format: password
+                    confirmar_senha:
+                      type: string
+                      minLength: 8
+                      maxLength: 72
+                      format: password
+              example:
+                dados_usuario:
+                  nome_completo: Administrador Bloom
+                  email: administrador@exemplo.com
+                  cargo: Diretor
+                dados_instituicao:
+                  nome_instituicao: Instituto Bloom de Educacao
+                  segmento_educacional:
+                    - Ensino Medio
+                  telefone: "11987654321"
+                  estado: Sao Paulo
+                  cidade: Jandira
+                definicao_senha:
+                  senha: Bloom@2026
+                  confirmar_senha: Bloom@2026
+      responses:
+        "201":
+          description: Instituicao criada e vinculada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+              example:
+                status: true
+                status_code: 201
+                message: Conta administrativa e instituicao cadastradas com sucesso.
+                response:
+                  administrador:
+                    id_usuario: 7
+                    nome_completo: Administrador Bloom
+                    email: administrador@exemplo.com
+                    cargo: Coordenador
+                    cargo_informado: Diretor
+                    id_cargo: 1
+                    administrador_principal: true
+                    administrador_ativado: true
+                  instituicao:
+                    id_instituicao: 3
+                    id_endereco: 4
+                    nome_instituicao: Instituto Bloom de Educacao
+                    segmentos_educacionais:
+                      - Ensino Medio
+                    telefone: "11987654321"
+                    estado: Sao Paulo
+                    cidade: Jandira
+                  status_cadastro: concluido
+        "400":
+          description: Dados invalidos ou localidade inconsistente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Administrador ja possui instituicao
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /contexto:
+    get:
+      operationId: get_contexto
+      tags:
+        - Instituicao
+      summary: Obter usuario, instituicao, permissoes e resumo operacional
+      responses:
+        "200":
+          description: Contexto institucional
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Usuario sem instituicao vinculada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /arquivos/upload:
+    post:
+      operationId: post_arquivos_upload
+      tags:
+        - Instituicao
+      summary: Enviar uma imagem institucional ao Azure Blob Storage
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: URL autenticada da imagem armazenada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Arquivo ou formato invalido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Azure nao configurado ou indisponivel
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /arquivos/{nomeArquivo}:
+    get:
+      operationId: get_arquivos_por_nomearquivo
+      tags:
+        - Instituicao
+      summary: Obter imagem privada pertencente a instituicao autenticada
+      parameters:
+        - in: path
+          name: nomeArquivo
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Conteudo binario da imagem
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: Arquivo inexistente ou fora do escopo institucional
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    delete:
+      operationId: delete_arquivos_por_nomearquivo
+      tags:
+        - Instituicao
+      summary: Excluir imagem privada pertencente a instituicao autenticada
+      parameters:
+        - in: path
+          name: nomeArquivo
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Arquivo removido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /instituicao:
+    get:
+      operationId: get_instituicao
+      tags:
+        - Instituicao
+      summary: Consultar dados da instituicao vinculada
+      responses:
+        "200":
+          description: Dados cadastrais e segmentos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    patch:
+      operationId: patch_instituicao
+      tags:
+        - Instituicao
+      summary: Atualizar dados da instituicao vinculada
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nome:
+                  type: string
+                  maxLength: 150
+                email:
+                  type: string
+                  format: email
+                telefone:
+                  type: string
+                  nullable: true
+                descricao:
+                  type: string
+                  nullable: true
+                logo:
+                  type: string
+                  format: uri
+                  nullable: true
+                foto_da_unidade:
+                  type: string
+                  format: uri
+                  nullable: true
+                site:
+                  type: string
+                  format: uri
+                  nullable: true
+                codigo_ibge_estado:
+                  type: integer
+                codigo_ibge_cidade:
+                  type: integer
+                ids_segmentos:
+                  type: array
+                  items:
+                    type: integer
+                  uniqueItems: true
+      responses:
+        "200":
+          description: Instituicao atualizada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /funcionarios:
+    get:
+      operationId: get_funcionarios
+      tags:
+        - Funcionarios
+      summary: Listar funcionarios com nome, e-mail, cargo e vinculacao institucional
+      description: A consulta faz JOIN com tbl_usuario e tbl_cargo, filtra pela
+        instituicao do contexto e retorna paginacao.
+      responses:
+        "200":
+          description: Lista de funcionarios
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      parameters:
+        - in: query
+          name: page
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - in: query
+          name: status
+          required: false
+          schema:
+            type: string
+            enum:
+              - todas
+              - ativos
+              - inativos
+            default: todas
+    post:
+      operationId: post_funcionarios
+      tags:
+        - Funcionarios
+      summary: Cadastrar funcionario pela API de Autenticacao e vincular a instituicao
+      description: Somente Administrador com vinculo em tbl_administrador_instituicao.
+        A API de Autenticacao cria o funcionario e envia convite; a API de
+        Instituicao registra tbl_funcionario_instituicao. Se a segunda etapa
+        falhar, a resposta inclui token temporario de reconciliacao.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - nome
+                - email
+                - id_cargo
+                - url_foto
+              properties:
+                nome:
+                  type: string
+                  maxLength: 150
+                email:
+                  type: string
+                  format: email
+                id_cargo:
+                  type: integer
+                  minimum: 1
+                url_foto:
+                  type: string
+                  format: uri
+              description: A foto é enviada primeiro pela rota /arquivos/upload; informe a URL
+                retornada.
+      responses:
+        "201":
+          description: Funcionario criado e vinculado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Operacao exclusiva do Administrador
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "502":
+          description: Conta criada na Autenticacao
+          mas vinculo local pendente: null
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /funcionarios/{idFuncionario}/vinculo:
+    delete:
+      operationId: delete_funcionarios_por_idfuncionario_vinculo
+      tags:
+        - Funcionarios
+      summary: Remover o vinculo do funcionario com a instituicao atual
+      parameters:
+        - in: path
+          name: idFuncionario
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Vinculo removido; conta permanece na Autenticacao
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /catalogos/ibge/estados:
+    get:
+      operationId: get_catalogos_ibge_estados
+      security: []
+      tags:
+        - Catalogos
+      summary: Listar estados pelo servico de localidades do IBGE
+      responses:
+        "200":
+          description: Estados retornados pelo IBGE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: IBGE indisponivel
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /catalogos/ibge/estados/{codigoEstado}/municipios:
+    get:
+      operationId: get_catalogos_ibge_estados_por_codigoestado_municipios
+      security: []
+      tags:
+        - Catalogos
+      summary: Listar municipios de uma UF pelo IBGE
+      parameters:
+        - in: path
+          name: codigoEstado
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Municipios retornados pelo IBGE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /catalogos/segmentos:
+    get:
+      operationId: get_catalogos_segmentos
+      security: []
+      tags:
+        - Catalogos
+      summary: Listar segmentos para o formulario de cadastro institucional
+      responses:
+        "200":
+          description: Segmentos educacionais
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /catalogos/{nome}:
+    get:
+      operationId: get_catalogos_por_nome
+      tags:
+        - Catalogos
+      summary: Consultar catalogo fixo do Banco Bloom
+      parameters:
+        - in: path
+          name: nome
+          required: true
+          schema:
+            type: string
+            enum:
+              - segmentos
+              - cargos
+              - tipos_curso
+              - turnos
+              - tipos_sala
+              - tipos_evento
+              - categorias_rede_apoio
+              - intervalos
+              - dias_semana
+              - tags
+      responses:
+        "200":
+          description: Itens do catalogo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /cursos:
+    get:
+      operationId: get_cursos
+      tags:
+        - Cursos e estrutura academica
+      summary: Listar cursos
+      responses:
+        "200":
+          description: Cursos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      parameters:
+        - in: query
+          name: page
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+    post:
+      operationId: post_cursos
+      tags:
+        - Cursos e estrutura academica
+      summary: Criar curso
+      description: O endpoint aceita application/json ou multipart/form-data. Para enviar uma imagem no mesmo CRUD, use o campo file; a API registra tbl_midia e associa id_midia_icone.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - nome
+                - id_tipo_curso
+              properties:
+                nome:
+                  type: string
+                  maxLength: 100
+                id_tipo_curso:
+                  type: integer
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Imagem opcional; JPG, JPEG, PNG, WEBP ou GIF, até 15 MB.
+                id_midia_icone:
+                  type: integer
+                  nullable: true
+                  description: Identificador opcional de mídia existente da mesma instituição. Não envie junto com file.
+              additionalProperties: true
+      responses:
+        "201":
+          description: Curso criado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /cursos/{id}:
+    get:
+      operationId: get_cursos_por_id
+      tags:
+        - Cursos e estrutura academica
+      summary: Consultar curso
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Curso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    patch:
+      operationId: patch_cursos_por_id
+      tags:
+        - Cursos e estrutura academica
+      summary: Atualizar curso
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id_midia_icone:
+                  type: integer
+                  nullable: true
+                  description: Envie null para remover o vínculo atual; se omitido, a imagem permanece.
+              additionalProperties: true
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Nova imagem opcional; substitui a imagem atual.
+                id_midia_icone:
+                  type: integer
+                  nullable: true
+                  description: Identificador de mídia existente; não envie junto com file.
+              additionalProperties: true
+      responses:
+        "200":
+          description: Atualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    delete:
+      operationId: delete_cursos_por_id
+      tags:
+        - Cursos e estrutura academica
+      summary: Excluir curso
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Excluido se nao houver dependencias
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /materias:
+    get:
+      operationId: get_materias
+      tags:
+        - Cursos e estrutura academica
+      summary: Listar materias
+      parameters:
+        - in: query
+          name: id_curso
+          schema:
+            type: integer
+        - in: query
+          name: page
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Materias
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    post:
+      operationId: post_materias
+      tags:
+        - Cursos e estrutura academica
+      summary: Criar materia
+      description: O endpoint aceita application/json ou multipart/form-data. Para enviar uma imagem no mesmo CRUD, use o campo file; a API registra tbl_midia e associa id_midia_icone.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - nome
+                - sigla
+                - ids_cursos
+                - ativa
+              properties:
+                nome:
+                  type: string
+                  maxLength: 100
+                sigla:
+                  type: string
+                  maxLength: 10
+                descricao:
+                  type: string
+                  nullable: true
+                ativa:
+                  type: boolean
+                ids_cursos:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items:
+                    type: integer
+                    minimum: 1
+              description: A matéria pode ser vinculada a vários cursos da mesma instituição.
+                A associação é gravada em tbl_materia_curso.
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Imagem opcional; JPG, JPEG, PNG, WEBP ou GIF, até 15 MB.
+                id_midia_icone:
+                  type: integer
+                  nullable: true
+                  description: Identificador opcional de mídia existente da mesma instituição. Não envie junto com file.
+              additionalProperties: true
+      responses:
+        "201":
+          description: Materia criada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /materias/{id}:
+    get:
+      operationId: get_materias_por_id
+      tags:
+        - Cursos e estrutura academica
+      summary: Consultar materia
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Materia
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    patch:
+      operationId: patch_materias_por_id
+      tags:
+        - Cursos e estrutura academica
+      summary: Atualizar materia
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id_midia_icone:
+                  type: integer
+                  nullable: true
+                  description: Envie null para remover o vínculo atual; se omitido, a imagem permanece.
+              additionalProperties: true
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Nova imagem opcional; substitui a imagem atual.
+                id_midia_icone:
+                  type: integer
+                  nullable: true
+                  description: Identificador de mídia existente; não envie junto com file.
+              additionalProperties: true
+      responses:
+        "200":
+          description: Atualizada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    delete:
+      operationId: delete_materias_por_id
+      tags:
+        - Cursos e estrutura academica
+      summary: Excluir materia
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Excluida se nao houver dependencias
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /turmas:
+    get:
+      operationId: get_turmas
+      tags:
+        - Cursos e estrutura academica
+      summary: Listar turmas
+      parameters:
+        - in: query
+          name: id_curso
+          schema:
+            type: integer
+        - in: query
+          name: page
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - in: query
+          name: status
+          required: false
+          schema:
+            type: string
+            enum:
+              - todas
+              - ativas
+              - inativas
+            default: todas
+      responses:
+        "200":
+          description: Turmas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    post:
+      operationId: post_turmas
+      tags:
+        - Cursos e estrutura academica
+      summary: Criar turma com intervalos associados
+      description: O endpoint aceita application/json ou multipart/form-data. Para enviar uma imagem no mesmo CRUD, use o campo file; a API registra tbl_midia e associa id_midia_icone.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - nome
+                - id_curso
+                - id_turno
+                - ativa
+                - horario_inicio_aulas
+                - horario_fim_aulas
+              properties:
+                nome:
+                  type: string
+                  maxLength: 50
+                id_curso:
+                  type: integer
+                  minimum: 1
+                  description: Curso ao qual a turma pertence.
+                id_turno:
+                  type: integer
+                  minimum: 1
+                  description: Turno utilizado automaticamente na matrícula pelo código de acesso.
+                    Consulte /catalogos/turnos.
+                ativa:
+                  type: boolean
+                descricao:
+                  type: string
+                  nullable: true
+                horario_inicio_aulas:
+                  type: string
+                  format: time
+                horario_fim_aulas:
+                  type: string
+                  format: time
+                intervalos:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - horario_inicio
+                      - horario_fim
+                    properties:
+                      horario_inicio:
+                        type: string
+                        format: time
+                      horario_fim:
+                        type: string
+                        format: time
+                materias:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - id_materia
+                      - ids_dias
+                      - horario_inicio
+                      - horario_fim
+                      - id_sala
+                    properties:
+                      id_materia:
+                        type: integer
+                      ids_dias:
+                        type: array
+                        minItems: 1
+                        items:
+                          type: integer
+                      horario_inicio:
+                        type: string
+                        format: time
+                      horario_fim:
+                        type: string
+                        format: time
+                      id_sala:
+                        type: integer
+              description: A criação de uma turma ativa retorna um código de seis caracteres
+                alfanuméricos válido por 15 minutos e reutilizável por vários
+                estudantes. O campo id_turno é obrigatório; turmas inativas não
+                recebem código.
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Imagem opcional; JPG, JPEG, PNG, WEBP ou GIF, até 15 MB.
+                id_midia_icone:
+                  type: integer
+                  nullable: true
+                  description: Identificador opcional de mídia existente da mesma instituição. Não envie junto com file.
+              additionalProperties: true
+      responses:
+        "201":
+          description: Turma criada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /turmas/{id}:
+    get:
+      operationId: get_turmas_por_id
+      tags:
+        - Cursos e estrutura academica
+      summary: Consultar turma
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Turma
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    patch:
+      operationId: patch_turmas_por_id
+      tags:
+        - Cursos e estrutura academica
+      summary: Atualizar turma
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id_midia_icone:
+                  type: integer
+                  nullable: true
+                  description: Envie null para remover o vínculo atual; se omitido, a imagem permanece.
+              additionalProperties: true
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Nova imagem opcional; substitui a imagem atual.
+                id_midia_icone:
+                  type: integer
+                  nullable: true
+                  description: Identificador de mídia existente; não envie junto com file.
+              additionalProperties: true
+      responses:
+        "200":
+          description: Atualizada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    delete:
+      operationId: delete_turmas_por_id
+      tags:
+        - Cursos e estrutura academica
+      summary: Excluir turma
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Excluida se nao houver dependencias
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /salas:
+    get:
+      operationId: get_salas
+      tags:
+        - Cursos e estrutura academica
+      summary: Listar salas
+      responses:
+        "200":
+          description: Salas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      parameters:
+        - in: query
+          name: page
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - in: query
+          name: status
+          required: false
+          schema:
+            type: string
+            enum:
+              - todas
+              - ativas
+              - inativas
+            default: todas
+    post:
+      operationId: post_salas
+      tags:
+        - Cursos e estrutura academica
+      summary: Criar sala ativa com imagem opcional
+      description: O endpoint aceita application/json ou multipart/form-data. Para enviar uma imagem no mesmo CRUD, use o campo file; a API registra tbl_midia e associa id_midia_icone.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - nome
+                - capacidade
+                - id_tipo_sala
+              properties:
+                nome:
+                  type: string
+                  maxLength: 150
+                capacidade:
+                  type: integer
+                  minimum: 1
+                descricao:
+                  type: string
+                  nullable: true
+                id_tipo_sala:
+                  type: integer
+                  minimum: 1
+                id_midia_icone:
+                  type: integer
+                  nullable: true
+                  description: Identificador de uma mídia de ícone pertencente à instituição. O arquivo também pode ser enviado no campo file por multipart/form-data.
+              description: A sala é criada ativa. O tipo deve existir em tbl_tipo_sala.
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Imagem opcional; JPG, JPEG, PNG, WEBP ou GIF, até 15 MB.
+                id_midia_icone:
+                  type: integer
+                  nullable: true
+                  description: Identificador opcional de mídia existente da mesma instituição. Não envie junto com file.
+              additionalProperties: true
+      responses:
+        "201":
+          description: Sala criada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /salas/{id}:
+    get:
+      operationId: get_salas_por_id
+      tags:
+        - Cursos e estrutura academica
+      summary: Consultar sala
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Sala
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    patch:
+      operationId: patch_salas_por_id
+      tags:
+        - Cursos e estrutura academica
+      summary: Atualizar sala
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id_midia_icone:
+                  type: integer
+                  nullable: true
+                  description: Envie null para remover o vínculo atual; se omitido, a imagem permanece.
+              additionalProperties: true
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Nova imagem opcional; substitui a imagem atual.
+                id_midia_icone:
+                  type: integer
+                  nullable: true
+                  description: Identificador de mídia existente; não envie junto com file.
+              additionalProperties: true
+      responses:
+        "200":
+          description: Atualizada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    delete:
+      operationId: delete_salas_por_id
+      tags:
+        - Cursos e estrutura academica
+      summary: Excluir sala
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Excluida se nao houver dependencias
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /aulas:
+    get:
+      operationId: get_aulas
+      tags:
+        - Cursos e estrutura academica
+      summary: Listar ocorrencias de aulas
+      parameters:
+        - in: query
+          name: id_materia_turma
+          schema:
+            type: integer
+        - in: query
+          name: id_materia
+          schema:
+            type: integer
+        - in: query
+          name: id_turma
+          schema:
+            type: integer
+        - in: query
+          name: data_inicio
+          schema:
+            type: string
+            format: date
+        - in: query
+          name: data_fim
+          schema:
+            type: string
+            format: date
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum:
+              - prevista
+              - realizada
+              - cancelada
+              - reposta
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Ocorrencias da instituicao com dados da materia, turma e sala
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    post:
+      operationId: post_aulas
+      tags:
+        - Cursos e estrutura academica
+      summary: Criar ocorrencia de aula
+      description: Cria uma aula em uma data a partir de uma alocacao da grade.
+        Horarios e sala herdam os valores da grade quando omitidos.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - id_materia_turma
+                - data_aula
+              properties:
+                id_materia_turma:
+                  type: integer
+                  example: 27
+                data_aula:
+                  type: string
+                  format: date
+                  example: 2026-11-23
+                horario_inicio:
+                  type: string
+                  example: 07:30:00
+                horario_fim:
+                  type: string
+                  example: 09:30:00
+                id_sala:
+                  type: integer
+                  nullable: true
+                status:
+                  type: string
+                  enum:
+                    - prevista
+                    - realizada
+                    - cancelada
+                    - reposta
+                  default: prevista
+      responses:
+        "201":
+          description: Ocorrencia criada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Ja existe ocorrencia para a mesma alocacao e data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /aulas/{id}:
+    get:
+      operationId: get_aulas_por_id
+      tags:
+        - Cursos e estrutura academica
+      summary: Consultar ocorrencia de aula
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Ocorrencia de aula
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    patch:
+      operationId: patch_aulas_por_id
+      tags:
+        - Cursos e estrutura academica
+      summary: Atualizar ocorrencia de aula
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id_materia_turma:
+                  type: integer
+                data_aula:
+                  type: string
+                  format: date
+                horario_inicio:
+                  type: string
+                horario_fim:
+                  type: string
+                id_sala:
+                  type: integer
+                  nullable: true
+                status:
+                  type: string
+                  enum:
+                    - prevista
+                    - realizada
+                    - cancelada
+                    - reposta
+      responses:
+        "200":
+          description: Ocorrencia atualizada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: A ocorrencia ja possui avaliacao e nao pode ter turma/materia ou
+            data alterada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    delete:
+      operationId: delete_aulas_por_id
+      tags:
+        - Cursos e estrutura academica
+      summary: Excluir ou cancelar ocorrencia de aula
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Excluida fisicamente ou cancelada logicamente se houver avaliacao
+            vinculada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /grade-horaria:
+    get:
+      operationId: get_grade_horaria
+      tags:
+        - Grade horaria
+      summary: Listar grade horaria
+      parameters:
+        - in: query
+          name: id_turma
+          schema:
+            type: integer
+        - in: query
+          name: id_curso
+          schema:
+            type: integer
+        - in: query
+          name: page
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Grade com dias associados
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    post:
+      operationId: post_grade_horaria
+      tags:
+        - Grade horaria
+      summary: Alocar materia em turma, sala, horario e dias
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - id_materia
+                - id_turma
+                - id_sala
+                - horario_inicio
+                - horario_fim
+                - ids_dias
+              properties:
+                id_materia:
+                  type: integer
+                id_turma:
+                  type: integer
+                id_sala:
+                  type: integer
+                horario_inicio:
+                  type: string
+                horario_fim:
+                  type: string
+                ids_dias:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items:
+                    type: integer
+      responses:
+        "201":
+          description: Alocacao criada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /grade-horaria/{id}:
+    get:
+      operationId: get_grade_horaria_por_id
+      tags:
+        - Grade horaria
+      summary: Consultar alocacao
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Alocacao
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    patch:
+      operationId: patch_grade_horaria_por_id
+      tags:
+        - Grade horaria
+      summary: Atualizar alocacao
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Atualizada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    delete:
+      operationId: delete_grade_horaria_por_id
+      tags:
+        - Grade horaria
+      summary: Excluir alocacao
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Excluida
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /eventos:
+    get:
+      operationId: get_eventos
+      tags:
+        - Eventos e comunicados
+      summary: Listar eventos
+      parameters:
+        - in: query
+          name: data_inicio
+          schema:
+            type: string
+            format: date
+        - in: query
+          name: data_fim
+          schema:
+            type: string
+            format: date
+        - in: query
+          name: page
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - in: query
+          name: tipo
+          required: false
+          description: "Filtro: Todos, Palestras, Oficinas, Campanhas, Festas ou Reuniões."
+          schema:
+            type: string
+            enum:
+              - Todos
+              - Palestras
+              - Oficinas
+              - Campanhas
+              - Festas
+              - Reuniões
+      responses:
+        "200":
+          description: Eventos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    post:
+      operationId: post_eventos
+      tags:
+        - Eventos e comunicados
+      summary: Criar evento com turmas participantes opcionais
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - nome
+                - tipo
+                - descricao
+                - data_evento
+                - horario_inicio
+                - horario_fim
+                - url_imagem
+              properties:
+                nome:
+                  type: string
+                  maxLength: 150
+                tipo:
+                  type: string
+                  enum:
+                    - Palestras
+                    - Oficinas
+                    - Campanhas
+                    - Festas
+                    - Reuniões
+                descricao:
+                  type: string
+                observacoes:
+                  type: string
+                  nullable: true
+                data_evento:
+                  type: string
+                  format: date
+                horario_inicio:
+                  type: string
+                  format: time
+                horario_fim:
+                  type: string
+                  format: time
+                recorrencia:
+                  type: string
+                  enum:
+                    - Não se repete
+                    - Se repete
+                    - nao_se_repete
+                    - se_repete
+                ids_turmas:
+                  type: array
+                  items:
+                    type: integer
+                    minimum: 1
+                  uniqueItems: true
+                url_imagem:
+                  type: string
+                  format: uri
+                tipo_custo:
+                  type: string
+                  enum:
+                    - gratuito
+                    - pago
+                  default: gratuito
+                custo:
+                  type: number
+                  format: double
+                  minimum: 0
+                  maximum: 999999.99
+                  description: Obrigatório e maior que zero quando tipo_custo for pago.
+              description: O tipo Todos é somente um filtro e não pode ser salvo como evento. O custo zero representa evento gratuito.
+      responses:
+        "201":
+          description: Evento criado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /eventos/{id}:
+    get:
+      operationId: get_eventos_por_id
+      tags:
+        - Eventos e comunicados
+      summary: Consultar evento
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Evento
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    patch:
+      operationId: patch_eventos_por_id
+      tags:
+        - Eventos e comunicados
+      summary: Atualizar evento
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tipo_custo:
+                  type: string
+                  enum: [gratuito, pago]
+                custo:
+                  type: number
+                  format: double
+                  minimum: 0
+                  maximum: 999999.99
+                  description: Nao pode ser alterado apos a primeira tentativa de pagamento.
+      responses:
+        "200":
+          description: Atualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    delete:
+      operationId: delete_eventos_por_id
+      tags:
+        - Eventos e comunicados
+      summary: Excluir evento
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Excluido se nao houver dependencias
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /comunicados:
+    get:
+      operationId: get_comunicados
+      tags:
+        - Eventos e comunicados
+      summary: Listar comunicados
+      responses:
+        "200":
+          description: Comunicados
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      parameters:
+        - in: query
+          name: page
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - in: query
+          name: tipo
+          required: false
+          description: "Filtro: Todos, Avisos, Informativos, Orientações ou Eventos."
+          schema:
+            type: string
+            enum:
+              - Todos
+              - Avisos
+              - Informativos
+              - Orientações
+              - Eventos
+    post:
+      operationId: post_comunicados
+      tags:
+        - Eventos e comunicados
+      summary: Criar comunicado direcionado a uma ou mais salas da instituição
+      description: Administrador ou funcionário autenticado pode criar. O autor é
+        identificado pela sessão; não envie id_funcionario. Todos é apenas
+        filtro.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - nome
+                - tipo
+                - descricao
+                - data_comunicado
+                - horario_inicio
+                - horario_fim
+                - ids_salas
+                - url_imagem
+                - conteudo
+              properties:
+                nome:
+                  type: string
+                  maxLength: 150
+                tipo:
+                  type: string
+                  enum:
+                    - Avisos
+                    - Informativos
+                    - Orientações
+                    - Eventos
+                descricao:
+                  type: string
+                observacoes:
+                  type: string
+                  nullable: true
+                data_comunicado:
+                  type: string
+                  format: date
+                horario_inicio:
+                  type: string
+                  format: time
+                horario_fim:
+                  type: string
+                  format: time
+                recorrencia:
+                  type: string
+                  enum:
+                    - Não se repete
+                    - Se repete
+                    - nao_se_repete
+                    - se_repete
+                ids_salas:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: integer
+                    minimum: 1
+                  uniqueItems: true
+                ids_tags:
+                  type: array
+                  items:
+                    type: integer
+                    minimum: 1
+                  uniqueItems: true
+                url_imagem:
+                  type: string
+                  format: uri
+                conteudo:
+                  type: string
+                  maxLength: 30000
+                id_evento:
+                  type: integer
+                  minimum: 1
+                  nullable: true
+                  description: Opcional. O evento precisa pertencer à mesma instituição.
+              description: As salas devem pertencer à instituição autenticada. Um comunicado pode ser independente ou associado a um evento.
+      responses:
+        "201":
+          description: Comunicado criado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /comunicados/{id}:
+    get:
+      operationId: get_comunicados_por_id
+      tags:
+        - Eventos e comunicados
+      summary: Consultar comunicado
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Comunicado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    patch:
+      operationId: patch_comunicados_por_id
+      tags:
+        - Eventos e comunicados
+      summary: Atualizar comunicado
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id_evento:
+                  type: integer
+                  minimum: 1
+                  nullable: true
+                  description: Campo omitido preserva o vínculo; null desvincula; ID associa a evento da mesma instituição.
+      responses:
+        "200":
+          description: Atualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    delete:
+      operationId: delete_comunicados_por_id
+      tags:
+        - Eventos e comunicados
+      summary: Excluir comunicado
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Excluido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /redes-apoio:
+    get:
+      operationId: get_redes_apoio
+      tags:
+        - Redes de apoio
+      summary: Listar redes cadastradas pela instituicao
+      responses:
+        "200":
+          description: Redes de apoio
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      parameters:
+        - in: query
+          name: page
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - in: query
+          name: categoria
+          required: false
+          description: Filtra as redes salvas pela instituicao; omita ou use todas para
+            retornar todas as categorias.
+          schema:
+            type: string
+            enum:
+              - todas
+              - saude_mental
+              - saude
+              - assistencia_social
+              - protecao
+            default: todas
+    post:
+      operationId: post_redes_apoio
+      tags:
+        - Redes de apoio
+      summary: Cadastrar rede de apoio manualmente ou a partir de um marcador OSM
+      description: A API determina fonte_dados internamente. Envie osm_tipo e osm_id
+        juntos somente quando o estabelecimento vier da pesquisa OpenStreetMap.
+        Nao envie fonte_dados, place_id_maps ou id_categoria_rede_apoio.
+        Categoria e recebida pelo nome e a API resolve o ID interno.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - nome
+                - categoria
+                - descricao
+                - telefone
+                - endereco
+                - cep
+              properties:
+                nome:
+                  type: string
+                  maxLength: 150
+                categoria:
+                  type: string
+                  enum:
+                    - Saúde mental
+                    - Saúde
+                    - Assistência social
+                    - Proteção
+                descricao:
+                  type: string
+                  minLength: 1
+                  maxLength: 65535
+                telefone:
+                  type: string
+                  minLength: 1
+                  maxLength: 20
+                email:
+                  type: string
+                  format: email
+                  nullable: true
+                latitude:
+                  type: number
+                  nullable: true
+                  minimum: -90
+                  maximum: 90
+                longitude:
+                  type: number
+                  nullable: true
+                  minimum: -180
+                  maximum: 180
+                cep:
+                  type: string
+                  pattern: ^\d{5}-?\d{3}$
+                  example: 06600-000
+                osm_tipo:
+                  type: string
+                  nullable: true
+                  enum:
+                    - node
+                    - way
+                    - relation
+                osm_id:
+                  type: integer
+                  format: int64
+                  nullable: true
+                  minimum: 1
+                url_site_ou_rede_social:
+                  type: string
+                  format: uri
+                  nullable: true
+                endereco:
+                  type: string
+                  minLength: 1
+                  maxLength: 256
+      responses:
+        "201":
+          description: Rede criada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /redes-apoio/{id}:
+    get:
+      operationId: get_redes_apoio_por_id
+      tags:
+        - Redes de apoio
+      summary: Consultar rede propria
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Rede
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    patch:
+      operationId: patch_redes_apoio_por_id
+      tags:
+        - Redes de apoio
+      summary: Atualizar rede propria
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Atualizada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    delete:
+      operationId: delete_redes_apoio_por_id
+      tags:
+        - Redes de apoio
+      summary: Excluir rede propria
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Excluida
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /instituicoes/vinculadas:
+    get:
+      operationId: get_instituicoes_vinculadas
+      tags:
+        - Instituicao
+      summary: Listar instituicoes vinculadas ao usuario autenticado
+      description: Para Administrador retorna a instituicao cadastrada. Para
+        Funcionario retorna todas as instituicoes associadas; quando houver mais
+        de uma, selecione uma por X-Instituicao-Id nas rotas institucionais.
+      responses:
+        "200":
+          description: Instituicoes vinculadas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Token ausente ou invalido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Perfil nao autorizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /funcionarios/vinculos/reconciliar:
+    post:
+      operationId: post_funcionarios_vinculos_reconciliar
+      tags:
+        - Funcionarios
+      summary: Concluir um vinculo funcional pendente sem repetir o convite
+      description: Somente Administrador. Recebe o token temporario assinado retornado
+        quando a API de Autenticacao criou a conta, mas o vinculo na tabela
+        tbl_funcionario_instituicao falhou.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - token_reconciliacao
+              properties:
+                token_reconciliacao:
+                  type: string
+                  maxLength: 4096
+      responses:
+        "200":
+          description: Vinculo concluido ou ja existente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Token invalido ou expirado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Token ausente ou invalido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Instituicao divergente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Funcionario nao encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /redes-apoio/proximas:
+    post:
+      operationId: post_redes_apoio_proximas
+      tags:
+        - Redes de apoio
+      summary: Buscar serviços e estabelecimentos próximos pelo OpenStreetMap
+      description: Raio máximo de 15 km, categorias do Bloom, cache e provedores
+        Overpass configuráveis. Pode retornar campos obrigatórios ausentes;
+        complete os dados reais antes de cadastrar.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - latitude
+                - longitude
+              properties:
+                latitude:
+                  type: number
+                  minimum: -90
+                  maximum: 90
+                longitude:
+                  type: number
+                  minimum: -180
+                  maximum: 180
+                categoria:
+                  type: string
+                  enum:
+                    - todas
+                    - saude_mental
+                    - saude
+                    - assistencia_social
+                    - protecao
+                  default: todas
+      responses:
+        "200":
+          description: Estabelecimentos próximos e campos pendentes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Coordenadas ou categoria inválidas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "429":
+          description: Limite de pesquisa excedido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Serviços Overpass indisponíveis
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /health/live:
+    get:
+      operationId: get_health_live
+      servers:
+        - url: http://localhost:8082
+      security: []
+      tags:
+        - Saude
+      summary: Verificar se o processo HTTP esta ativo
+      responses:
+        "200":
+          description: Processo ativo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /health/ready:
+    get:
+      operationId: get_health_ready
+      servers:
+        - url: http://localhost:8082
+      security: []
+      tags:
+        - Saude
+      summary: Verificar prontidao do banco e configuracoes obrigatorias
+      responses:
+        "200":
+          description: API pronta
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia obrigatoria indisponivel
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /salas/{id}/status:
+    patch:
+      operationId: patch_salas_por_id_status
+      tags:
+        - Cursos e estrutura academica
+      summary: Ativar ou inativar sala sem apagar o registro
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - ativa
+              properties:
+                ativa:
+                  type: boolean
+      responses:
+        "200":
+          description: Status alterado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Valor de status inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Sala não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /turmas/{id}/codigo-acesso/renovar:
+    post:
+      operationId: post_turmas_por_id_codigo_acesso_renovar
+      tags:
+        - Cursos e estrutura academica
+      summary: Gerar código de 6 caracteres válido por 15 minutos e reutilizável por
+        vários estudantes em uma turma ativa
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Novo código e expiração
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Turma não encontrada ou inativa
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /funcionarios/{idFuncionario}/status:
+    patch:
+      operationId: patch_funcionarios_por_idfuncionario_status
+      tags:
+        - Funcionarios
+      summary: Ativar ou inativar o vínculo do funcionário na instituição
+      parameters:
+        - in: path
+          name: idFuncionario
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - ativo
+              properties:
+                ativo:
+                  type: boolean
+      responses:
+        "200":
+          description: Status alterado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Vínculo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /funcionarios/{idFuncionario}/redefinir-senha:
+    post:
+      operationId: post_funcionarios_por_idfuncionario_redefinir_senha
+      tags:
+        - Funcionarios
+      summary: Solicitar envio de link e código de recuperação de senha
+      description: Solicita à API de Autenticação o envio de e-mail. O código expira
+        em 15 minutos; o link é definido por FRONTEND_RECUPERACAO_URL na API
+        Auth.
+      parameters:
+        - in: path
+          name: idFuncionario
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Solicitação encaminhada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Funcionário não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: API de Autenticação indisponível
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /catalogos/tipos_evento:
+    get:
+      operationId: get_catalogos_tipos_evento
+      tags:
+        - Catalogos
+      summary: Listar filtros e tipos válidos de evento
+      responses:
+        "200":
+          description: Lista contendo Todos, Palestras, Oficinas, Campanhas, Festas e
+            Reuniões
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /catalogos/tipos_comunicado:
+    get:
+      operationId: get_catalogos_tipos_comunicado
+      tags:
+        - Catalogos
+      summary: Listar filtros e tipos válidos de comunicado
+      responses:
+        "200":
+          description: Lista contendo Todos, Avisos, Informativos, Orientações e Eventos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /painel/home:
+    get:
+      operationId: get_painel_home
+      summary: Obter Home institucional e indicadores agregados.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - bearerAuth: []
+  /bem-estar/panorama:
+    get:
+      operationId: get_bem_estar_panorama
+      summary: Obter distribuição e histórico coletivo de bem-estar.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - bearerAuth: []
+  /bem-estar/turmas:
+    get:
+      operationId: get_bem_estar_turmas
+      summary: Obter métrica selecionada por curso/turma.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - bearerAuth: []
+  /denuncias:
+    get:
+      operationId: get_denuncias
+      summary: Listar denúncias e resumo por status.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - bearerAuth: []
+  /denuncias/{id}:
+    get:
+      operationId: get_denuncias_por_id
+      summary: Obter detalhe, evidências e histórico.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+  /denuncias/{id}/status:
+    patch:
+      operationId: patch_denuncias_por_id_status
+      summary: Atualizar status da denúncia.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /denuncias/{id}/mensagens:
+    get:
+      operationId: get_denuncias_por_id_mensagens
+      summary: Listar mensagens do chat institucional.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+    post:
+      operationId: post_denuncias_por_id_mensagens
+      summary: Enviar mensagem para o chat.
+      responses:
+        "201":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /feed/comunicados/{id}/interacoes:
+    get:
+      operationId: get_feed_comunicados_por_id_interacoes
+      summary: Listar interações da publicação.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+  /feed/comunicados/{id}/interacoes/{idComentario}/respostas:
+    post:
+      operationId: post_feed_comunicados_por_id_interacoes_por_idcomentario_respostas
+      summary: Responder comentário/pergunta.
+      responses:
+        "201":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+        - name: idComentario
+          in: path
+          required: true
+          description: idComentario
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /locais:
+    get:
+      operationId: get_locais
+      summary: Listar locais para formulário de denúncia.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - bearerAuth: []
+    post:
+      operationId: post_locais
+      summary: Criar local institucional.
+      responses:
+        "201":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /locais/{id}:
+    patch:
+      operationId: patch_locais_por_id
+      summary: Atualizar local institucional.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+    delete:
+      operationId: delete_locais_por_id
+      summary: Desativar local institucional.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+  /integracao/estudante/arquivos/{nomeArquivo}:
+    get:
+      operationId: get_integracao_estudante_arquivo_institucional
+      summary: Baixar imagem de instituicao vinculada ao estudante.
+      description: Retorna midias institucionais que nao sejam evidencias de denuncia;
+        requer matricula ativa do estudante na instituicao proprietaria do
+        arquivo.
+      parameters:
+        - name: nomeArquivo
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Conteudo binario da imagem.
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: Arquivo inexistente ou sem permissao.
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+  /integracao/estudante/denuncias/{id}/evidencias/{idEvidencia}:
+    get:
+      operationId: get_integracao_estudante_evidencia_denuncia
+      summary: Baixar evidencia de denuncia do proprio estudante.
+      description: Retorna o arquivo somente se estiver associado a denuncia
+        pertencente ao estudante informado pelo gateway privado.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: idEvidencia
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Conteudo binario da evidencia.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: Evidencia inexistente ou sem permissao.
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+  /integracao/estudante/instituicoes:
+    get:
+      operationId: get_integracao_estudante_instituicoes
+      summary: Listar instituições vinculadas.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+  /integracao/estudante/instituicoes/codigo/{codigo}:
+    get:
+      operationId: get_integracao_estudante_instituicoes_codigo_por_codigo
+      summary: Validar código de acesso.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: codigo
+          in: path
+          required: true
+          description: codigo
+          schema:
+            type: string
+  /integracao/estudante/instituicoes/{id}/contexto:
+    get:
+      operationId: get_integracao_estudante_instituicoes_por_id_contexto
+      summary: Consultar contexto da matrícula.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+  /integracao/estudante/cursos:
+    get:
+      operationId: get_integracao_estudante_cursos
+      summary: Listar cursos do estudante.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+  /integracao/estudante/turmas:
+    get:
+      operationId: get_integracao_estudante_turmas
+      summary: Listar turmas do estudante.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+  /integracao/estudante/grade-horaria:
+    get:
+      operationId: get_integracao_estudante_grade_horaria
+      summary: Consultar grade horária.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+  /integracao/estudante/aulas:
+    get:
+      operationId: get_integracao_estudante_aulas
+      summary: Listar ocorrencias cadastradas pela instituicao para o estudante.
+      description: Retorna somente ocorrencias existentes, vinculadas a
+        materias/turmas com matricula ativa do estudante. Ocorrencias canceladas
+        e horarios apenas previstos na grade semanal nao sao retornados.
+      parameters:
+        - in: query
+          name: inicio
+          schema:
+            type: string
+            format: date
+        - in: query
+          name: fim
+          schema:
+            type: string
+            format: date
+        - in: query
+          name: data
+          schema:
+            type: string
+            format: date
+        - in: query
+          name: id_instituicao
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+  /integracao/estudante/aulas/{id}:
+    get:
+      operationId: get_integracao_estudante_aulas_por_id
+      summary: Consultar contexto de aula.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+  /integracao/estudante/eventos:
+    get:
+      operationId: get_integracao_estudante_eventos
+      summary: Listar eventos visíveis.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+  /integracao/estudante/eventos/{id}:
+    get:
+      operationId: get_integracao_estudante_eventos_por_id
+      summary: Consultar detalhe de evento.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+  /integracao/estudante/feed:
+    get:
+      operationId: get_integracao_estudante_feed
+      summary: Listar publicações.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+  /integracao/estudante/feed/publicacoes/{id}:
+    get:
+      operationId: get_integracao_estudante_feed_publicacoes_por_id
+      summary: Consultar publicação.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+  /integracao/estudante/feed/publicacoes/{id}/interacoes:
+    get:
+      operationId: get_integracao_estudante_feed_publicacoes_por_id_interacoes
+      summary: Listar interações de publicação.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+  /integracao/estudante/feed/publicacoes/{id}/minhas-perguntas:
+    get:
+      operationId: get_integracao_estudante_feed_publicacoes_por_id_minhas_perguntas
+      summary: Listar perguntas do próprio estudante.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+  /integracao/estudante/redes-apoio:
+    get:
+      operationId: get_integracao_estudante_redes_apoio
+      summary: Listar redes vinculadas.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+  /integracao/estudante/redes-apoio/{id}:
+    get:
+      operationId: get_integracao_estudante_redes_apoio_por_id
+      summary: Consultar rede de apoio.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+  /integracao/estudante/redes-apoio/{id}/minha-avaliacao:
+    get:
+      operationId: get_integracao_estudante_redes_apoio_por_id_minha_avaliacao
+      summary: Consultar avaliação própria.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+  /integracao/estudante/denuncias/catalogos:
+    get:
+      operationId: get_integracao_estudante_denuncias_catalogos
+      summary: Listar catálogos de denúncia.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+  /integracao/estudante/denuncias:
+    get:
+      operationId: get_integracao_estudante_denuncias
+      summary: Listar denúncias próprias.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+    post:
+      operationId: post_integracao_estudante_denuncias
+      summary: Criar denúncia com evidências.
+      responses:
+        "201":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                dados:
+                  type: string
+                  description: JSON serializado com os campos da denuncia.
+                arquivos:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+                  maxItems: 4
+  /integracao/estudante/denuncias/{id}:
+    get:
+      operationId: get_integracao_estudante_denuncias_por_id
+      summary: Consultar denúncia própria.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+  /integracao/estudante/denuncias/{id}/mensagens:
+    get:
+      operationId: get_integracao_estudante_denuncias_por_id_mensagens
+      summary: Listar mensagens do chat próprio.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+    post:
+      operationId: post_integracao_estudante_denuncias_por_id_mensagens
+      summary: Enviar mensagem no chat.
+      responses:
+        "201":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /integracao/estudante/vinculos:
+    post:
+      operationId: post_integracao_estudante_vinculos
+      summary: Criar vínculo por código de turma.
+      description: Recebe apenas o código. A API identifica a instituição, o curso, a
+        turma e o turno e registra a matrícula automaticamente. Não envie
+        id_instituicao nem id_turma.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - codigo
+              properties:
+                codigo:
+                  type: string
+                  pattern: ^[A-HJ-NP-Z2-9]{6}$
+      responses:
+        "201":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+  /integracao/estudante/eventos/{id}/participacao:
+    post:
+      operationId: post_integracao_estudante_eventos_por_id_participacao
+      summary: Registrar participação em evento.
+      responses:
+        "201":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+    delete:
+      operationId: delete_integracao_estudante_eventos_por_id_participacao
+      summary: Cancelar participação.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+  /integracao/estudante/feed/publicacoes/{id}/visualizacao:
+    post:
+      operationId: post_integracao_estudante_feed_publicacoes_por_id_visualizacao
+      summary: Registrar leitura de publicação.
+      responses:
+        "201":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /integracao/estudante/feed/publicacoes/{id}/curtida:
+    post:
+      operationId: post_integracao_estudante_feed_publicacoes_por_id_curtida
+      summary: Curtir publicação.
+      responses:
+        "201":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+    delete:
+      operationId: delete_integracao_estudante_feed_publicacoes_por_id_curtida
+      summary: Descurtir publicação.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+  /integracao/estudante/feed/publicacoes/{id}/comentarios:
+    post:
+      operationId: post_integracao_estudante_feed_publicacoes_por_id_comentarios
+      summary: Criar comentário.
+      responses:
+        "201":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /integracao/estudante/feed/publicacoes/{id}/perguntas:
+    post:
+      operationId: post_integracao_estudante_feed_publicacoes_por_id_perguntas
+      summary: Criar pergunta.
+      responses:
+        "201":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /integracao/estudante/feed/comentarios/{id}/curtida:
+    post:
+      operationId: post_integracao_estudante_feed_comentarios_por_id_curtida
+      summary: Curtir comentário.
+      responses:
+        "201":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+    delete:
+      operationId: delete_integracao_estudante_feed_comentarios_por_id_curtida
+      summary: Descurtir comentário.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+  /integracao/estudante/feed/comentarios/{id}/respostas:
+    post:
+      operationId: post_integracao_estudante_feed_comentarios_por_id_respostas
+      summary: Responder comentário.
+      responses:
+        "201":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /integracao/estudante/redes-apoio/{id}/avaliacoes:
+    post:
+      operationId: post_integracao_estudante_redes_apoio_por_id_avaliacoes
+      summary: Avaliar rede de apoio.
+      responses:
+        "201":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /integracao/estudante/instituicoes/{id}/preferencias:
+    patch:
+      operationId: patch_integracao_estudante_instituicoes_por_id_preferencias
+      summary: Atualizar preferências.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /integracao/estudante/denuncias/{id}/identificar:
+    patch:
+      operationId: patch_integracao_estudante_denuncias_por_id_identificar
+      summary: Compartilhar identidade voluntariamente.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /integracao/estudante/denuncias/{id}/encerrar:
+    patch:
+      operationId: patch_integracao_estudante_denuncias_por_id_encerrar
+      summary: Encerrar denúncia própria.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /integracao/estudante/vinculos/{id}:
+    delete:
+      operationId: delete_integracao_estudante_vinculos_por_id
+      summary: Encerrar matrícula própria.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+  /integracao/estudante/feed/comentarios/{id}:
+    delete:
+      operationId: delete_integracao_estudante_feed_comentarios_por_id
+      summary: Remover interação própria.
+      responses:
+        "200":
+          description: Operacao concluida; dados agrupados por modulo dentro de response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Dados invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          description: Autenticacao ausente ou invalida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "403":
+          description: Acesso nao autorizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "404":
+          description: Recurso nao encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "409":
+          description: Conflito de regra.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "503":
+          description: Dependencia indisponivel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+      security:
+        - studentIntegrationKey: []
+          studentIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: id
+          schema:
+            type: integer
+  /feed/comunicados/{id}/interacoes/{idComentario}/reportes:
+    post:
+      operationId: reportar_interacao_instituicao
+      tags:
+        - Feed institucional
+      summary: Encaminhar comentário para moderação Bloom
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Identificador do comunicado
+          schema:
+            type: integer
+            minimum: 1
+        - name: idComentario
+          in: path
+          required: true
+          description: Identificador do comentário
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - id_motivo_reporte
+              properties:
+                id_motivo_reporte:
+                  type: integer
+                  minimum: 1
+                detalhes:
+                  type: string
+                  maxLength: 1500
+      responses:
+        "200": &a1
+          description: Envelope padrão Bloom
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400": *a1
+        "401": *a1
+        "404": *a1
+  /feed/comunicados/{id}/interacoes/{idComentario}:
+    delete:
+      operationId: excluir_interacao_instituicao
+      tags:
+        - Feed institucional
+      summary: Remover logicamente um comentário e suas respostas diretas
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Identificador do comunicado
+          schema:
+            type: integer
+            minimum: 1
+        - name: idComentario
+          in: path
+          required: true
+          description: Identificador do comentário
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200": *a1
+        "401": *a1
+        "404": *a1
+  /eventos/{id}/cancelar:
+    post:
+      operationId: cancelar_evento_com_reembolsos
+      tags:
+        - Eventos e comunicados
+      summary: Cancelar evento e enfileirar reembolso integral dos pagamentos aprovados
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Identificador do evento
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200": *a1
+        "401": *a1
+        "404": *a1
+  /integracao/estudante/eventos/{id}/pagamentos:
+    post:
+      operationId: criar_pagamento_pix_evento
+      tags:
+        - Pagamentos e reembolsos
+      summary: Criar cobrança Pix para evento pago (somente chamada privada da API
+        Estudante)
+      description: Requer X-Bloom-Integration-Key, X-Estudante-Id e Idempotency-Key.
+        Eventos gratuitos não devem chamar esta rota.
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Identificador do evento
+          schema:
+            type: integer
+            minimum: 1
+        - name: X-Bloom-Integration-Key
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Estudante-Id
+          in: header
+          required: true
+          schema:
+            type: integer
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 120
+      responses:
+        "200": *a1
+        "400": *a1
+        "401": *a1
+        "404": *a1
+        "503": *a1
+  /integracao/estudante/eventos/{id}/pagamentos/{idPagamento}:
+    get:
+      operationId: obter_status_pagamento_pix_evento
+      tags:
+        - Pagamentos e reembolsos
+      summary: Consultar status do pagamento do próprio estudante
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Identificador do evento
+          schema:
+            type: integer
+            minimum: 1
+        - name: idPagamento
+          in: path
+          required: true
+          description: Identificador local do pagamento
+          schema:
+            type: integer
+            minimum: 1
+        - name: X-Bloom-Integration-Key
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Estudante-Id
+          in: header
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200": *a1
+        "401": *a1
+        "404": *a1
+  /webhooks/mercado-pago:
+    post:
+      operationId: receber_webhook_mercado_pago_order
+      tags:
+        - Pagamentos e reembolsos
+      summary: Receber notificacao assinada do Mercado Pago
+      description: Endpoint publico de servidor para servidor. Valida x-signature e consulta a Order no Mercado Pago antes de atualizar o pagamento.
+      servers:
+        - url: http://localhost:8082
+          description: Host da API local, fora do prefixo institucional.
+      security: []
+      parameters:
+        - name: x-signature
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: x-request-id
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: data.id
+          in: query
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  oneOf:
+                    - type: string
+                    - type: integer
+                type:
+                  type: string
+                  example: order
+                action:
+                  type: string
+                data:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+      responses:
+        "200":
+          description: Notificacao processada ou duplicada com seguranca
+        "401":
+          description: Assinatura ausente ou invalida
+        "500":
+          description: Falha transitória para que o provedor tente novamente
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    studentIntegrationKey:
+      type: apiKey
+      in: header
+      name: X-Bloom-Integration-Key
+      description: Chave privada entre os backends. Nunca enviar ao aplicativo.
+    studentIdHeader:
+      type: apiKey
+      in: header
+      name: X-Estudante-Id
+      description: ID do estudante validado pela API de Estudante.
+  schemas:
+    ApiEnvelope:
+      type: object
+      required:
+        - api_description
+        - development
+        - version
+        - status
+        - status_code
+        - data_hora_requisicao
+        - message
+        - response
+      properties:
+        api_description:
+          type: string
+        development:
+          type: string
+        version:
+          type: string
+        status:
+          type: boolean
+        status_code:
+          type: integer
+        data_hora_requisicao:
+          type: string
+          format: date-time
+        message:
+          type: string
+        response:
+          type: object
+          description: Em respostas bem-sucedidas de rotas privadas, inclui usuario e
+            instituicao com seus dados cadastrais, alem do recurso solicitado ou
+            alterado.
+          properties:
+            usuario:
+              type: object
+              description: Dados seguros do usuario autenticado. Nunca inclui JWT, senha ou
+                credenciais.
+              properties:
+                id_usuario:
+                  type: integer
+                nome:
+                  type: string
+                  nullable: true
+                email:
+                  type: string
+                  nullable: true
+                tipo_perfil:
+                  type: string
+                id_funcionario:
+                  type: integer
+                  nullable: true
+                id_cargo:
+                  type: integer
+                  nullable: true
+                administrador_principal:
+                  type: boolean
+                  nullable: true
+                cargo:
+                  type: string
+                  nullable: true
+                foto:
+                  type: string
+                  nullable: true
+            instituicao:
+              type: object
+              description: Dados cadastrais completos da instituicao selecionada, incluindo
+                endereco e segmentos educacionais.
+              additionalProperties: true
+            permissoes:
+              type: object
+              description: Permissoes efetivas do perfil no contexto institucional
+                selecionado.
+              additionalProperties: true
+          additionalProperties: true
+    Paginacao:
+      type: object
+      required:
+        - page
+        - limit
+        - total
+        - total_pages
+        - has_next
+        - has_previous
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        total_pages:
+          type: integer
+        has_next:
+          type: boolean
+        has_previous:
+          type: boolean
+    RedeApoioExterna:
+      type: object
+      required:
+        - osm_tipo
+        - osm_id
+        - nome
+        - categoria
+        - distancia_metros
+      properties:
+        osm_tipo:
+          type: string
+          enum:
+            - node
+            - way
+            - relation
+        osm_id:
+          type: integer
+          format: int64
+        nome:
+          type: string
+        categoria:
+          type: string
+          enum:
+            - Saúde mental
+            - Saúde
+            - Assistência social
+            - Proteção
+        descricao:
+          type: string
+          nullable: true
+        telefone:
+          type: string
+          nullable: true
+        email:
+          type: string
+          format: email
+          nullable: true
+        url_site_ou_rede_social:
+          type: string
+          format: uri
+          nullable: true
+        endereco:
+          type: string
+          nullable: true
+        cep:
+          type: string
+          nullable: true
+        latitude:
+          type: number
+        longitude:
+          type: number
+        municipio:
+          type: string
+          nullable: true
+        distancia_metros:
+          type: integer
+        url_openstreetmap:
+          type: string
+          format: uri
+        campos_obrigatorios_pendentes:
+          type: array
+          items:
+            type: string
+        pronto_para_cadastro:
+          type: boolean
+        dados_temporarios:
+          type: boolean
+          example: true
+    FuncionarioInstituicao:
+      type: object
+      properties:
+        id_vinculo_funcionario:
+          type: integer
+        id_instituicao:
+          type: integer
+        id_funcionario:
+          type: integer
+        id_usuario:
+          type: integer
+        nome:
+          type: string
+        email:
+          type: string
+          format: email
+        id_cargo:
+          type: integer
+        cargo:
+          type: string
+        url_foto:
+          type: string
+          nullable: true
+    ErroApi:
+      allOf:
+        - $ref: "#/components/schemas/ApiEnvelope"

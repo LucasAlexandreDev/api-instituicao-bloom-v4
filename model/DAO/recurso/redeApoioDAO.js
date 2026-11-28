@@ -1,0 +1,244 @@
+/*****************************************************************************
+ * Objective  : Arquivo DAO responsável por consultar, cadastrar, atualizar e excluir redes de apoio vinculadas à instituição no Bloom
+ * Development: Lucas Alexandre da Silva
+ * Version    : 3.0
+*****************************************************************************/
+
+// ---| Import da Conexão e Módulos Auxiliares |---
+const conexao                      = require('../../database_config/knexConfig')
+const { montarMetadadosPaginacao } = require('../../../utils/paginacao')
+
+// ---| Constantes e Campos Públicos |---
+const CAMPOS_REDE_PUBLICOS = [
+    'id_rede_de_apoio',
+    'nome',
+    'categoria',
+    'descricao',
+    'telefone',
+    'email',
+    'url_site_ou_rede_social',
+    'endereco',
+    'cep',
+    'latitude',
+    'longitude'
+]
+
+// ---| Funções Auxiliares de Normalização |---
+
+// Função auxiliar responsável por remover acentos e padronizar strings para comparação
+const normalizarTexto = (valor) => String(valor || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+
+// Função auxiliar responsável por formatar o CEP no padrão 00000-000
+const normalizarCep = (cep) => {
+    const numeros = String(cep || '').replace(/\D/g, '')
+    return numeros.length === 8 ? `${numeros.slice(0, 5)}-${numeros.slice(5)}` : null
+}
+
+// ---| Funções de Consulta de Categorias e Redes de Apoio |---
+
+// Função responsável por listar todas as categorias de redes de apoio cadastradas
+const listarCategorias = async (transacao = conexao) => {
+    return transacao('tbl_categoria_rede_apoio')
+        .select('id', 'nome')
+        .orderBy('nome', 'asc')
+}
+
+// Função responsável por localizar uma categoria de rede de apoio a partir do seu nome normalizado
+const buscarCategoriaPorNome = async (nomeCategoria, transacao = conexao) => {
+    const categorias         = await listarCategorias(transacao)
+    const categoriaInformada = normalizarTexto(nomeCategoria).replace(/_/g, ' ')
+
+    return categorias.find((item) => normalizarTexto(item.nome) === categoriaInformada) || null
+}
+
+// Função responsável por listar as redes de apoio da instituição com filtro opcional por categoria e paginação
+const listar = async (idInstituicao, paginacao = { page: 1, limit: 50, offset: 0 }, nomeCategoria = null) => {
+    const consulta = conexao('vw_catalogo_redes_apoio')
+        .where({ id_instituicao: idInstituicao })
+        .select(CAMPOS_REDE_PUBLICOS)
+
+    if (nomeCategoria !== null) consulta.andWhere({ categoria: nomeCategoria })
+
+    const total = await consulta
+        .clone()
+        .clearSelect()
+        .clearOrder()
+        .count({ total: '*' })
+        .first()
+
+    const registros = await consulta
+        .clone()
+        .orderBy('id_rede_de_apoio', 'desc')
+        .limit(paginacao.limit)
+        .offset(paginacao.offset)
+
+    return {
+        registros : registros,
+        paginacao : montarMetadadosPaginacao(paginacao.page, paginacao.limit, total.total)
+    }
+}
+
+// Função responsável por consultar os detalhes públicos de uma rede de apoio específica da instituição
+const obter = async (idRede, idInstituicao, transacao = conexao) => {
+    return transacao('vw_catalogo_redes_apoio')
+        .where({
+            id_rede_de_apoio : idRede,
+            id_instituicao   : idInstituicao
+        })
+        .select(CAMPOS_REDE_PUBLICOS)
+        .first()
+}
+
+// ---| Funções de Persistência, Atualização e Exclusão |---
+
+// Função responsável por cadastrar uma nova rede de apoio (manual ou OpenStreetMap) e vinculá-la à instituição
+const criar = async (dados, idInstituicao, idCategoria) => conexao.transaction(async (transacao) => {
+    const possuiOrigemOsm = Boolean(dados.osm_tipo && dados.osm_id)
+
+    if (possuiOrigemOsm) {
+        const existente = await transacao('tbl_rede_de_apoio')
+            .where({
+                osm_tipo : dados.osm_tipo,
+                osm_id   : dados.osm_id
+            })
+            .first('id')
+
+        if (existente) {
+            const erro = new Error('Este estabelecimento do OpenStreetMap ja foi cadastrado.')
+            erro.code  = 'ER_DUP_ENTRY'
+            throw erro
+        }
+    }
+
+    const [idRede] = await transacao('tbl_rede_de_apoio').insert({
+        nome                    : dados.nome.trim(),
+        descricao               : dados.descricao.trim(),
+        telefone                : dados.telefone.trim(),
+        email                   : dados.email || null,
+        latitude                : dados.latitude  === undefined || dados.latitude  === null || dados.latitude  === '' ? null : Number(dados.latitude),
+        longitude               : dados.longitude === undefined || dados.longitude === null || dados.longitude === '' ? null : Number(dados.longitude),
+        osm_tipo                : possuiOrigemOsm ? dados.osm_tipo         : null,
+        osm_id                  : possuiOrigemOsm ? Number(dados.osm_id)   : null,
+        fonte_dados             : possuiOrigemOsm ? 'openstreetmap'        : 'manual',
+        url_site_ou_rede_social : dados.url_site_ou_rede_social || null,
+        endereco                : dados.endereco.trim(),
+        cep                     : normalizarCep(dados.cep),
+        id_categoria_rede_apoio : Number(idCategoria)
+    })
+
+    await transacao('tbl_instituicao_rede_apoio').insert({
+        id_instituicao   : idInstituicao,
+        id_rede_de_apoio : idRede
+    })
+
+    return idRede
+})
+
+// Função responsável por atualizar os dados cadastrais, categoria ou referência OpenStreetMap de uma rede de apoio
+const atualizar = async (idRede, dados, idInstituicao, idCategoria = undefined) => conexao.transaction(async (transacao) => {
+    const vinculo = await transacao('tbl_instituicao_rede_apoio')
+        .where({
+            id_rede_de_apoio : idRede,
+            id_instituicao   : idInstituicao
+        })
+        .first('id')
+
+    if (!vinculo) return false
+
+    const campos = {}
+    for (const campo of [
+        'nome',
+        'descricao',
+        'telefone',
+        'email',
+        'latitude',
+        'longitude',
+        'url_site_ou_rede_social',
+        'endereco',
+        'cep'
+    ]) {
+        if (dados[campo] !== undefined) campos[campo] = dados[campo]
+    }
+
+    if (campos.nome      !== undefined) campos.nome      = campos.nome.trim()
+    if (campos.descricao !== undefined) campos.descricao = campos.descricao.trim()
+    if (campos.telefone  !== undefined) campos.telefone  = campos.telefone.trim()
+    if (campos.endereco  !== undefined) campos.endereco  = campos.endereco.trim()
+    if (campos.cep       !== undefined) campos.cep       = normalizarCep(campos.cep)
+    if (campos.latitude  !== undefined) campos.latitude  = campos.latitude  === null || campos.latitude  === '' ? null : Number(campos.latitude)
+    if (campos.longitude !== undefined) campos.longitude = campos.longitude === null || campos.longitude === '' ? null : Number(campos.longitude)
+    if (campos.email     !== undefined && campos.email === '')                                       campos.email                   = null
+    if (campos.url_site_ou_rede_social !== undefined && campos.url_site_ou_rede_social === '')       campos.url_site_ou_rede_social = null
+    if (idCategoria      !== undefined) campos.id_categoria_rede_apoio = Number(idCategoria)
+
+    const alterouIdentificadorOsm = dados.osm_tipo !== undefined || dados.osm_id !== undefined
+    if (alterouIdentificadorOsm) {
+        const osmTipo = dados.osm_tipo || null
+        const osmId   = dados.osm_id === undefined || dados.osm_id === null ? null : Number(dados.osm_id)
+
+        if (osmTipo && osmId) {
+            const duplicado = await transacao('tbl_rede_de_apoio')
+                .where({
+                    osm_tipo : osmTipo,
+                    osm_id   : osmId
+                })
+                .whereNot({ id: idRede })
+                .first('id')
+
+            if (duplicado) {
+                const erro = new Error('Este estabelecimento do OpenStreetMap ja foi cadastrado.')
+                erro.code  = 'ER_DUP_ENTRY'
+                throw erro
+            }
+        }
+
+        campos.osm_tipo    = osmTipo
+        campos.osm_id      = osmId
+        campos.fonte_dados = osmTipo && osmId ? 'openstreetmap' : 'manual'
+    }
+
+    if (Object.keys(campos).length) {
+        await transacao('tbl_rede_de_apoio')
+            .where({ id: idRede })
+            .update(campos)
+    }
+
+    return true
+})
+
+// Função responsável por remover o vínculo institucional e excluir o cadastro da rede de apoio
+const excluir = async (idRede, idInstituicao) => conexao.transaction(async (transacao) => {
+    const vinculo = await transacao('tbl_instituicao_rede_apoio')
+        .where({
+            id_rede_de_apoio : idRede,
+            id_instituicao   : idInstituicao
+        })
+        .first('id')
+
+    if (!vinculo) return false
+
+    await transacao('tbl_instituicao_rede_apoio')
+        .where({ id: vinculo.id })
+        .del()
+
+    await transacao('tbl_rede_de_apoio')
+        .where({ id: idRede })
+        .del()
+
+    return true
+})
+
+// ---| Export das Funções |---
+module.exports = {
+    listarCategorias,
+    buscarCategoriaPorNome,
+    listar,
+    obter,
+    criar,
+    atualizar,
+    excluir
+}
