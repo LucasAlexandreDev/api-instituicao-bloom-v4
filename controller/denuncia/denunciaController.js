@@ -185,10 +185,37 @@ const enviarMensagem = async (request, response) => {
     }
 }
 
+// Foto de perfil privada: não aceitar caminho de arquivo vindo do cliente.
+const obterFotoIdentificada = async (request, response) => {
+    const id = Number(request.params.id)
+    if (!inteiroPositivo(id)) return enviarResposta(response, 'DADOS_INVALIDOS', {}, 'id')
+    try {
+        const perfil = await dao.obterPerfilIdentificadoDenuncia(request.idInstituicao,id)
+        if (!perfil) return enviarResposta(response,'RECURSO_NAO_ENCONTRADO')
+        let nome = ''
+        try { nome = decodeURIComponent(new URL(perfil.foto_de_perfil).pathname.match(/^\/v1\/bloom\/estudante\/arquivos\/([^/]+)$/)?.[1] || '') } catch {}
+        const padrao = new RegExp(`^${Number(perfil.id)}_[a-f0-9-]{36}\\.(jpg|jpeg|png|webp|gif)$`, 'i')
+        if (!padrao.test(nome)) return enviarResposta(response,'RECURSO_NAO_ENCONTRADO')
+        const { BlobServiceClient } = require('@azure/storage-blob')
+        const conexao = process.env.AZURE_STORAGE_ESTUDANTE_CONNECTION_STRING || process.env.AZURE_STORAGE_CONNECTION_STRING
+        if (!conexao) return enviarResposta(response,'RECURSO_NAO_ENCONTRADO')
+        const blob = BlobServiceClient.fromConnectionString(conexao).getContainerClient(process.env.AZURE_STORAGE_ESTUDANTE_CONTAINER || 'bloom-estudante').getBlobClient(nome)
+        const dados = await blob.download(0,undefined,{abortSignal:AbortSignal.timeout(10000)})
+        if (!/^image\/(jpeg|png|webp|gif)$/.test(dados.contentType || '') || !dados.contentLength || dados.contentLength > 15*1024*1024) { dados.readableStreamBody?.destroy(); return enviarResposta(response,'RECURSO_NAO_ENCONTRADO') }
+        response.set({'Content-Type':dados.contentType,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
+        await require('stream/promises').pipeline(dados.readableStreamBody,response)
+    } catch (error) {
+        if (response.headersSent || response.destroyed) return
+        if (error.statusCode === 404) return enviarResposta(response,'RECURSO_NAO_ENCONTRADO')
+        return enviarErroInterno(response,error,'foto_identificada_denuncia')
+    }
+}
+
 // ---| Export das Funções |---
 module.exports = {
     listar,
     obter,
+    obterFotoIdentificada,
     atualizarStatus,
     listarMensagens,
     enviarMensagem

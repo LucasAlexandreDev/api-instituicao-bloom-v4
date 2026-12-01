@@ -74,7 +74,40 @@ const CATEGORIAS_VALIDAS = Object.freeze([
 
 // ---| Estado Interno, Cache e Controle de Fila |---
 
+const overpass = require('./overpassService')
 const cache = new Map()
+const fs = require('node:fs')
+const path = require('node:path')
+const crypto = require('node:crypto')
+// Apenas dados publicos de locais; nenhum token, chave ou identificador de aluno.
+const cacheArquivo = () => process.env.MAPAS_CACHE_PERSISTENTE === 'true' ? path.resolve(process.env.MAPAS_CACHE_DIR || path.join(__dirname,'../../.cache/mapas'), 'pesquisas-v1.json') : null
+const lerCacheDisco = chave => {
+    const arquivo=cacheArquivo()
+    if (!arquivo) return null
+    try {
+        if (fs.statSync(arquivo).size > 20*1024*1024) return null
+        const dados=JSON.parse(fs.readFileSync(arquivo,'utf8'))
+        const entrada=dados[crypto.createHash('sha256').update(chave).digest('hex')]
+        if (!entrada || !Number.isFinite(entrada.salvoEm) || Date.now()-entrada.salvoEm> CACHE_ANTIGO_MAX_MS || entrada.salvoEm>Date.now() || !Array.isArray(entrada.resultado?.elementos)) return null
+        return {...entrada,promessa:Promise.resolve(entrada.resultado)}
+    } catch {return null}
+}
+const gravarCacheDisco = (chave,entrada) => {
+    const arquivo=cacheArquivo()
+    if (!arquivo) return
+    try {
+        fs.mkdirSync(path.dirname(arquivo),{recursive:true})
+        let dados={}
+        try {if(fs.statSync(arquivo).size<=20*1024*1024) dados=JSON.parse(fs.readFileSync(arquivo,'utf8'))} catch {}
+        dados[crypto.createHash('sha256').update(chave).digest('hex')]={resultado:entrada.resultado,salvoEm:entrada.salvoEm,expiraEm:entrada.expiraEm}
+        const itens=Object.entries(dados).filter(([,v])=>v?.salvoEm && Date.now()-v.salvoEm<=CACHE_ANTIGO_MAX_MS).sort((a,b)=>b[1].salvoEm-a[1].salvoEm).slice(0,30)
+        let texto=JSON.stringify(Object.fromEntries(itens))
+        while(Buffer.byteLength(texto)>20*1024*1024 && itens.length){itens.pop();texto=JSON.stringify(Object.fromEntries(itens))}
+        const temp=arquivo+'.'+process.pid+'.tmp'
+        fs.writeFileSync(temp,texto,{mode:0o600});fs.renameSync(temp,arquivo)
+    } catch(e){console.warn('[Bloom][Mapas][CACHE_DISCO_FALHA]',{codigo:e.code})}
+}
+const CACHE_ANTIGO_MAX_MS = 24 * 60 * 60 * 1000
 const filaConsultas = []
 
 let consultasAtivas = 0
@@ -125,7 +158,8 @@ const obterConfiguracao = () => {
         process.env.GEOAPIFY_API_KEY || ''
     ).trim()
 
-    if (!chave) {
+    const somenteOverpass = process.env.MAPAS_PROVEDOR === 'overpass'
+    if (!chave && !somenteOverpass) {
         throw criarErro(
             'CONFIGURACAO_MAPAS_INVALIDA',
             'Configure a variavel GEOAPIFY_API_KEY no arquivo de ambiente.'
@@ -159,6 +193,7 @@ const obterConfiguracao = () => {
     }
 
     return {
+        somenteOverpass,
         endpoint: url.toString(),
         chave,
 
@@ -711,6 +746,7 @@ const normalizarElemento = (
     }
 
     const rede = {
+        foto_commons_arquivo: require('./commonsService').arquivoDasTags(tags),
         osm_tipo: osmTipo,
 
         osm_id: osmId,
@@ -1031,7 +1067,7 @@ const consultarGeoapify = async (
                 categorias,
                 statusCode: resposta.status,
                 statusText: resposta.statusText,
-                resposta: corpoResposta.slice(0, 500)
+                resposta: '[corpo omitido para proteger credenciais]'
             })
 
             if (!statusConfiguracao) {
@@ -1235,15 +1271,24 @@ const consultarElementos = async (
 
     let totalBruto = 0
 
+    const prazoGeoapify = Date.now() + Math.min(configuracao.timeout, 15000)
+    let falhaPrincipal = configuracao.somenteOverpass ? criarErro('SERVICO_MAPAS_INDISPONIVEL', 'Modo Overpass direto.', 503) : null
+    let fonte = 'Geoapify'
+    let servidorOverpass = null
+    let parcial = false
+
     // As consultas são executadas separadamente para evitar que uma categoria ocupe os resultados das outras
-    for (const grupo of GRUPOS_CONSULTA) {
-        const elementos = await consultarGeoapify(
-            latitude,
-            longitude,
-            configuracao,
-            grupo.categorias,
-            grupo.nome
-        )
+    for (const grupo of (configuracao.somenteOverpass ? [] : GRUPOS_CONSULTA)) {
+        let elementos
+        try {
+            const restante = prazoGeoapify - Date.now()
+            if (restante <= 0) throw criarErro('SERVICO_MAPAS_INDISPONIVEL', 'Tempo total Geoapify excedido.', 503)
+            elementos = await consultarGeoapify(latitude, longitude, {...configuracao, timeout: restante, limiteFila: 0}, grupo.categorias, grupo.nome)
+        } catch (error) {
+            if (error.code !== 'SERVICO_MAPAS_INDISPONIVEL') throw error
+            falhaPrincipal = error
+            break
+        }
 
         totalBruto += elementos.length
 
@@ -1252,6 +1297,36 @@ const consultarElementos = async (
             elementos.length >= configuracao.limiteConsulta
 
         resultados.push(...elementos)
+    }
+
+    if (falhaPrincipal && configuracao.semOverpass) {
+        if (!resultados.length) throw falhaPrincipal
+        parcial = true
+    }
+    if (falhaPrincipal && !configuracao.semOverpass) {
+        const haviaResultados = resultados.length > 0
+        try {
+            console.info('[Bloom][Mapas][OVERPASS_INICIO]', { categoria: configuracao.categoria, raio: configuracao.raio })
+            const alternativa = await overpass.consultar(latitude, longitude, Math.min(50000, configuracao.raio + 150), configuracao.categoria)
+            servidorOverpass = alternativa.servidor
+            resultados.push(...alternativa.elementos)
+            totalBruto += alternativa.elementos.length
+            fonte = haviaResultados ? 'Geoapify + OpenStreetMap (Overpass)' : 'OpenStreetMap (Overpass)'
+            parcial = alternativa.limitado
+        } catch (error) {
+            console.warn('[Bloom][Mapas][OVERPASS_FALHA]', { mensagem: error.message, status: error.statusCode })
+            if (!haviaResultados) {
+                if (configuracao.somenteOverpass && process.env.MAPAS_GEOAPIFY_FALLBACK === 'true' && configuracao.chave) {
+                    console.info('[Bloom][Mapas][GEOAPIFY_ALTERNATIVO]')
+                    try {return await consultarElementos(latitude, longitude, {...configuracao, somenteOverpass:false, semOverpass:true})}
+                    catch (falha) {throw criarErro('SERVICO_MAPAS_INDISPONIVEL', `Overpass: ${error.message}; Geoapify: ${falha.message}`,503)}
+                }
+                throw criarErro('SERVICO_MAPAS_INDISPONIVEL', `Geoapify: ${falhaPrincipal.message}; Overpass: ${error.message}`, 503)
+            }
+            parcial = true
+        }
+        if (parcial) for (const grupo of GRUPOS_CONSULTA) resultadosLimitadosPorCategoria[grupo.nome] = true
+        console.info('[Bloom][Mapas][FALLBACK]', {fonte, parcial})
     }
 
     // Verifica se pelo menos uma categoria atingiu o limite
@@ -1263,7 +1338,7 @@ const consultarElementos = async (
         elementos: deduplicarElementos(resultados),
         consultaAtingiuLimite,
         resultadosLimitadosPorCategoria,
-        totalBruto
+        totalBruto, fonte, parcial, servidorOverpass
     }
 }
 
@@ -1281,10 +1356,12 @@ const obterElementosComCache = async (
         longitudeCache,
         configuracao.raio,
         configuracao.limiteConsulta,
-        configuracao.idioma
+        configuracao.idioma,
+        configuracao.categoria,
+        configuracao.somenteOverpass, process.env.MAPAS_GEOAPIFY_FALLBACK || '', process.env.OVERPASS_API_URL || '', process.env.OVERPASS_FALLBACK_URLS || ''
     ].join(':')
 
-    const guardado = cache.get(chaveCache)
+    const guardado = cache.get(chaveCache) || lerCacheDisco(chaveCache)
 
     if (
         guardado &&
@@ -1299,9 +1376,8 @@ const obterElementosComCache = async (
         }
     }
 
-    if (guardado) {
-        cache.delete(chaveCache)
-    }
+    const antigo = guardado?.resultado && Date.now() - guardado.salvoEm <= CACHE_ANTIGO_MAX_MS ? guardado : null
+    if (guardado) cache.delete(chaveCache)
 
     const promessa = consultarElementos(
         latitudeCache,
@@ -1325,10 +1401,11 @@ const obterElementosComCache = async (
         const resultado = await promessa
 
         cache.set(chaveCache, {
-            promessa: Promise.resolve(resultado),
-            expiraEm: Date.now() + configuracao.tempoCache
+            promessa: Promise.resolve(resultado), resultado, salvoEm: Date.now(),
+            expiraEm: Date.now() + (resultado.parcial ? Math.min(30000, configuracao.tempoCache) : configuracao.tempoCache)
         })
 
+        gravarCacheDisco(chaveCache, cache.get(chaveCache))
         return {
             ...resultado,
             cacheAtivo: false
@@ -1336,6 +1413,11 @@ const obterElementosComCache = async (
 
     } catch (error) {
         cache.delete(chaveCache)
+        if (antigo && error.code === 'SERVICO_MAPAS_INDISPONIVEL') {
+            const resultado = {...antigo.resultado, cacheDesatualizado:true}
+            cache.set(chaveCache, {...antigo, promessa:Promise.resolve(resultado), expiraEm:Date.now()+30000})
+            return {...resultado, cacheAtivo:true}
+        }
         throw error
     }
 }
@@ -1384,7 +1466,7 @@ const pesquisarProximas = async ({
 
     // --- Obter configurações e consultar Geoapify ---
 
-    const configuracao = obterConfiguracao()
+    const configuracao = {...obterConfiguracao(), categoria}
 
     const consulta = await obterElementosComCache(
         lat,
@@ -1465,7 +1547,10 @@ const pesquisarProximas = async ({
                 )
         ),
 
-        fonte: 'Geoapify',
+        fonte: consulta.fonte || 'Geoapify',
+        servidor_overpass: consulta.servidorOverpass || null,
+        resultados_parciais: Boolean(consulta.parcial),
+        cache_desatualizado: Boolean(consulta.cacheDesatualizado),
 
         atribuicao: '© OpenStreetMap contributors',
 
@@ -1514,6 +1599,7 @@ module.exports = {
     limparEstadoProvedor: () => {
         servicoIndisponivelAte = 0
         motivoIndisponibilidade = null
+        overpass.limparEstado()
     },
 
     obterEstadoProvedor: () => motivoIndisponibilidade,

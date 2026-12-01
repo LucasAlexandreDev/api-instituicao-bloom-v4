@@ -96,7 +96,7 @@ app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapi, {
 
 const limite = rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 300,
+    limit: Math.min(10000, Math.max(300, Math.floor(Number(process.env.BLOOM_RATE_LIMIT_MAX)) || 2000)),
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     handler: (request, response) => enviarResposta(response, 'LIMITE_TENTATIVAS')

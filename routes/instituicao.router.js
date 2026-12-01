@@ -66,7 +66,7 @@ const limiteUpload = rateLimit({
 // Limita pesquisas de estabelecimentos próximos
 const limitePesquisaRedesApoio = rateLimit({
     windowMs        : 60 * 1000,
-    limit           : 5,
+    limit           : Math.min(120, Math.max(5, Number(process.env.BLOOM_MAPAS_RATE_LIMIT_MAX) || 30)),
     standardHeaders : 'draft-7',
     legacyHeaders   : false,
     handler         : (request, response) => enviarResposta(response, 'LIMITE_TENTATIVAS')
@@ -218,6 +218,7 @@ router.delete('/grade-horaria/:id', gradeHorariaController.excluir)
 
 router.get(  '/denuncias',               denunciaController.listar)
 router.get(  '/denuncias/:id',           denunciaController.obter)
+router.get(  '/denuncias/:id/foto-identificada', denunciaController.obterFotoIdentificada)
 router.patch('/denuncias/:id/status',    denunciaController.atualizarStatus)
 router.get(  '/denuncias/:id/mensagens', denunciaController.listarMensagens)
 router.post( '/denuncias/:id/mensagens', denunciaController.enviarMensagem)

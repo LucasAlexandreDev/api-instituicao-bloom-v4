@@ -274,36 +274,9 @@ const excluir = async (idAula, idInstituicao) => conexao.transaction(async (tran
     const atual = await obter(idAula, idInstituicao, transacao)
     if (!atual) return null
 
-    const avaliacao = await transacao('tbl_avaliacao_materia')
-        .where((consulta) => {
-            consulta
-                .where({ id_aula_ocorrencia: idAula })
-                .orWhere({
-                    id_materia_turma : atual.id_materia_turma,
-                    data_aula        : atual.data_aula
-                })
-        })
-        .first('id')
-
-    if (avaliacao) {
-        await transacao('tbl_aula_ocorrencia')
-            .where({ id: idAula })
-            .update({ status: 'cancelada' })
-
-        return {
-            aula            : { ...atual, status: 'cancelada' },
-            exclusao_logica : true
-        }
-    }
-
-    await transacao('tbl_aula_ocorrencia')
-        .where({ id: idAula })
-        .del()
-
-    return {
-        aula            : atual,
-        exclusao_logica : false
-    }
+    // Preserve cancellation even without evaluations: weekly generation must not recreate it.
+    await transacao('tbl_aula_ocorrencia').where({id:idAula}).update({status:'cancelada'})
+    return {aula:{...atual,status:'cancelada'},exclusao_logica:true}
 })
 
 // ---| Export das Constantes e Funções |---

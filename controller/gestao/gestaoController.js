@@ -74,6 +74,7 @@ const validarEvento = (dados, parcial = false) => {
     if (!exige('horario_fim',    horaValida(dados.horario_fim)))            return 'horario_fim'
     if (!exige('url_imagem',     urlObrigatoriaValida(dados.url_imagem)))   return 'url_imagem'
 
+    if (dados.local_do_evento !== undefined && dados.local_do_evento !== null && !textoValido(dados.local_do_evento,150)) return 'local_do_evento'
     if (!recorrenciaValida(dados.recorrencia)) return 'recorrencia'
     if (!idsArrayValido(dados.ids_turmas))     return 'ids_turmas'
 
@@ -97,6 +98,8 @@ const validarEvento = (dados, parcial = false) => {
 const validarComunicado = (dados, parcial = false) => {
     const exige = (campo, valido) => (parcial && dados[campo] === undefined) || valido
 
+    if (Object.prototype.hasOwnProperty.call(dados, 'permitir_perguntas')) return 'permitir_perguntas_anonimas'
+    for (const campo of ['permitir_comentarios','permitir_perguntas_anonimas']) { if (dados[campo] !== undefined && typeof dados[campo] !== 'boolean') return campo }
     if (!exige('nome',            textoValido(dados.nome, 150, true)))       return 'nome'
     if (!exige('tipo',            TIPOS_COMUNICADO.includes(dados.tipo)))    return 'tipo'
     if (!exige('descricao',       textoValido(dados.descricao, 5000, true))) return 'descricao'

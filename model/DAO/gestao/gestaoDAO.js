@@ -238,6 +238,7 @@ const listarEventos = async (idInstituicao, filtros, paginacao) => {
             'evento.nome',
             'evento.descricao',
             'evento.observacoes',
+            'evento.local_do_evento',
             'evento.custo',
             'evento.status',
             'evento.data_evento',
@@ -334,6 +335,7 @@ const obterEvento = async (id, idInstituicao) => {
             'evento.nome',
             'evento.descricao',
             'evento.observacoes',
+            'evento.local_do_evento',
             'evento.custo',
             'evento.status',
             'evento.data_evento',
@@ -418,7 +420,7 @@ const criarEvento = async (dados, idInstituicao) => conexao.transaction(async (t
         custo           : dados.custo === undefined ? 0 : Number(dados.custo),
         id_instituicao  : idInstituicao,
         id_sala         : null,
-        local_do_evento : null
+        local_do_evento : dados.local_do_evento || null
     }))
 
     await salvarParticipantesEvento(transacao, id, idsTurmas)
@@ -441,6 +443,7 @@ const atualizarEvento = async (id, dados, idInstituicao) => conexao.transaction(
         'descricao',
         'observacoes',
         'data_evento',
+        'local_do_evento',
         'horario_inicio',
         'horario_fim',
         'recorrencia',
@@ -551,7 +554,9 @@ const listarComunicados = async (idInstituicao, filtros, paginacao) => {
             'comunicado.recorrencia',
             'comunicado.url_imagem',
             'comunicado.conteudo',
-            'comunicado.id_funcionario'
+            'comunicado.id_funcionario',
+            'comunicado.permitir_comentarios',
+            'comunicado.permitir_perguntas_anonimas'
         )
         .modify((q) => {
             if (filtros.tipo && normalizar(filtros.tipo) !== 'todos') {
@@ -602,7 +607,9 @@ const obterComunicado = async (id, idInstituicao) => {
             'comunicado.recorrencia',
             'comunicado.url_imagem',
             'comunicado.conteudo',
-            'comunicado.id_funcionario'
+            'comunicado.id_funcionario',
+            'comunicado.permitir_comentarios',
+            'comunicado.permitir_perguntas_anonimas'
         )
 
     if (!item) return null
@@ -715,7 +722,9 @@ const criarComunicado = async (dados, idInstituicao, idFuncionario) => conexao.t
         id_funcionario              : idFuncionario,
         titulo                      : dados.nome.trim(),
         url_banner                  : dados.url_imagem,
-        permitir_perguntas_anonimas : 0,
+        permitir_perguntas_anonimas : Number(dados.permitir_perguntas_anonimas ?? false),
+        permitir_comentarios        : Number(dados.permitir_comentarios ?? true),
+        publicado_em                : new Date(),
         id_evento                   : dados.id_evento || null
     }))
 
@@ -749,7 +758,9 @@ const atualizarComunicado = async (id, dados, idInstituicao) => conexao.transact
         'horario_fim',
         'recorrencia',
         'url_imagem',
-        'conteudo'
+        'conteudo',
+        'permitir_comentarios',
+        'permitir_perguntas_anonimas'
     ]) {
         if (dados[campo] !== undefined) {
             campos[campo] = dados[campo]
@@ -1283,28 +1294,19 @@ const validarGradeTurma = async (transacao, idInstituicao, idCurso, materias) =>
 
 // Função auxiliar responsável por gravar os horários de matérias e dias da semana de uma turma
 const salvarGradeTurma = async (transacao, idTurma, materias) => {
-    await transacao('tbl_materia_turma')
-        .where({ id_turma: idTurma })
-        .del()
-
-    for (const item of materias || []) {
-        const idMateriaTurma = obterId(await transacao('tbl_materia_turma').insert({
-            id_materia     : Number(item.id_materia),
-            id_turma       : idTurma,
-            horario_inicio : item.horario_inicio,
-            horario_fim    : item.horario_fim,
-            id_sala        : Number(item.id_sala)
-        }))
-
-        const dias = [...new Set(item.ids_dias || [])]
-
-        await transacao('tbl_dia_materia').insert(
-            dias.map((idDia) => ({
-                id_dia_semana    : Number(idDia),
-                id_materia_turma : Number(idMateriaTurma)
-            }))
-        )
+    const anteriores=await transacao('tbl_materia_turma').where({id_turma:idTurma,ativo:1}).forUpdate()
+    const diasAnteriores=anteriores.length?await transacao('tbl_dia_materia').whereIn('id_materia_turma',anteriores.map(x=>x.id)):[]
+    const chave=(x,dias)=>[Number(x.id_materia),Number(x.id_sala),String(x.horario_inicio).slice(0,5),String(x.horario_fim).slice(0,5),[...new Set(dias.map(Number))].sort((a,b)=>a-b).join(',')].join('|')
+    const usados=new Set()
+    for(const item of materias||[]){
+        const dias=[...new Set((item.ids_dias||[]).map(Number))]
+        const igual=anteriores.find(x=>!usados.has(x.id)&&chave(x,diasAnteriores.filter(d=>d.id_materia_turma===x.id).map(d=>d.id_dia_semana))===chave(item,dias))
+        if(igual){usados.add(igual.id);continue}
+        const idMateriaTurma=obterId(await transacao('tbl_materia_turma').insert({id_materia:Number(item.id_materia),id_turma:idTurma,horario_inicio:item.horario_inicio,horario_fim:item.horario_fim,id_sala:Number(item.id_sala)}))
+        if(dias.length)await transacao('tbl_dia_materia').insert(dias.map(id_dia_semana=>({id_dia_semana,id_materia_turma:Number(idMateriaTurma)})))
     }
+    const removidos=anteriores.filter(x=>!usados.has(x.id)).map(x=>x.id)
+    if(removidos.length)await transacao('tbl_materia_turma').whereIn('id',removidos).update({ativo:0})
 }
 
 // Função responsável por cadastrar uma nova turma, seus intervalos, grade horária e código de acesso inicial
@@ -1347,9 +1349,10 @@ const criarTurma = async (dados, idInstituicao, idUsuario) => conexao.transactio
         id_midia_icone       : dados.id_midia_icone || null
     }))
 
-    for (const intervalo of dados.intervalos || []) {
+    for (const [ordem, intervalo] of (dados.intervalos || []).entries()) {
         await transacao('tbl_turma_intervalo').insert({
             id_turma       : id,
+            ordem          : ordem + 1,
             id_intervalo   : null,
             horario_inicio : intervalo.horario_inicio,
             horario_fim    : intervalo.horario_fim
@@ -1392,6 +1395,7 @@ const anexarDadosTurmas = async (registros, idInstituicao) => {
         .innerJoin('tbl_materia as materia', 'materia.id', 'mt.id_materia')
         .innerJoin('tbl_sala as sala',       'sala.id',    'mt.id_sala')
         .whereIn('mt.id_turma', ids)
+        .where('mt.ativo',1)
         .select(
             'mt.id as id_materia_turma',
             'mt.id_turma',
@@ -1639,9 +1643,10 @@ const atualizarTurma = async (id, dados, idInstituicao) => conexao.transaction(a
             .where({ id_turma: id })
             .del()
 
-        for (const intervalo of dados.intervalos) {
+        for (const [ordem, intervalo] of dados.intervalos.entries()) {
             await transacao('tbl_turma_intervalo').insert({
                 id_turma       : id,
+                ordem          : ordem + 1,
                 id_intervalo   : null,
                 horario_inicio : intervalo.horario_inicio,
                 horario_fim    : intervalo.horario_fim

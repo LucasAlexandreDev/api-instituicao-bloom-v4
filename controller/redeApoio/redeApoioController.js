@@ -5,6 +5,7 @@
 *****************************************************************************/
 
 // ---| Import dos DAOs, Services e Módulos Auxiliares |---
+const { normalizarArquivo, consultarFoto, consultarArquivoOsm } = require('../../service/geoapify/commonsService')
 const redeApoioDAO                                                        = require('../../model/DAO/recurso/redeApoioDAO')
 const geoapifyService                                                     = require('../../service/geoapify/geoapifyService')
 const { enviarResposta, enviarErroInterno }                               = require('../../config/configMessages')
@@ -52,12 +53,16 @@ const validar = (dados, parcial = false) => {
         parcial && dados[campo] === undefined ? true : condicao
     )
 
+    const externo = ['node','way','relation'].includes(dados.osm_tipo) && inteiroPositivo(dados.osm_id)
+    if (dados.foto_commons !== undefined) return 'foto_commons e definida pela API'
+    if (dados.foto_commons_arquivo !== undefined && dados.foto_commons_arquivo !== null && (!externo || !normalizarArquivo(dados.foto_commons_arquivo))) return 'foto_commons_arquivo'
+    for (const campo of ['id_midia_thumb','id_midia_banner']) { if (dados[campo] !== undefined && dados[campo] !== null && !inteiroPositivo(dados[campo])) return campo }
     if (!validaCampo('nome',      textoValido(dados.nome, 150, true)))       return 'nome'
     if (!validaCampo('categoria', textoValido(dados.categoria, 60, true)))   return 'categoria'
-    if (!validaCampo('descricao', textoValido(dados.descricao, 65535, true))) return 'descricao'
-    if (!validaCampo('telefone',  textoValido(dados.telefone, 20, true)))    return 'telefone'
+    if (!validaCampo('descricao', textoValido(dados.descricao, 65535, !externo))) return 'descricao'
+    if (!validaCampo('telefone',  textoValido(dados.telefone, 20, !externo)))    return 'telefone'
     if (!validaCampo('endereco',  textoValido(dados.endereco, 256, true)))   return 'endereco'
-    if (!validaCampo('cep',       cepValido(dados.cep)))                     return 'cep'
+    if (!validaCampo('cep',       (externo && !valorPresente(dados.cep)) || cepValido(dados.cep)))                     return 'cep'
 
     if (
         dados.email !== undefined &&
@@ -168,7 +173,8 @@ const mapearCategoriaBancoPorCodigo = (categoriasBanco) => {
 
 // Função responsável por identificar quais campos obrigatórios de cadastro ainda não foram preenchidos em uma rede externa
 const camposObrigatoriosPendentes = (rede) => {
-    const campos = [
+    const externo = ['node','way','relation'].includes(rede.osm_tipo) && inteiroPositivo(rede.osm_id)
+    const campos = externo ? ['nome','categoria','endereco'] : [
         'nome',
         'categoria',
         'descricao',
@@ -377,6 +383,10 @@ const criar = async (request, response) => {
             return enviarResposta(response, 'DADOS_INVALIDOS', {}, 'categoria')
         }
 
+        if (dados.osm_tipo && dados.osm_id) {
+            const arquivo = dados.foto_commons_arquivo || await consultarArquivoOsm(dados.osm_tipo,dados.osm_id)
+            if (arquivo) dados.foto_commons = await consultarFoto(arquivo)
+        }
         const id   = await redeApoioDAO.criar(dados, request.idInstituicao, categoria.id)
         const rede = await redeApoioDAO.obter(id, request.idInstituicao)
 
@@ -385,6 +395,7 @@ const criar = async (request, response) => {
             rede_apoio       : rede
         })
     } catch (error) {
+        if(error.code==='DADOS_INVALIDOS')return enviarResposta(response,'DADOS_INVALIDOS',{},error.message);
         return enviarErroInterno(response, error, 'criar_rede_apoio')
     }
 }
@@ -417,6 +428,9 @@ const atualizar = async (request, response) => {
             idCategoria = categoria.id
         }
 
+        if (Object.hasOwn(dados,'foto_commons_arquivo')) {
+            dados.foto_commons = dados.foto_commons_arquivo ? await consultarFoto(dados.foto_commons_arquivo) : null
+        }
         const atualizada = await redeApoioDAO.atualizar(
             id,
             dados,
@@ -434,6 +448,7 @@ const atualizar = async (request, response) => {
             rede_apoio: rede
         })
     } catch (error) {
+        if(error.code==='DADOS_INVALIDOS')return enviarResposta(response,'DADOS_INVALIDOS',{},error.message);
         return enviarErroInterno(response, error, 'atualizar_rede_apoio')
     }
 }

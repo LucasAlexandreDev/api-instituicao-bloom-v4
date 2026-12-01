@@ -5,6 +5,7 @@
 *****************************************************************************/
 
 // ---| Import da Conexão e Módulos Auxiliares |---
+const { fotoValida } = require('../../../service/geoapify/commonsService')
 const conexao                      = require('../../database_config/knexConfig')
 const { montarMetadadosPaginacao } = require('../../../utils/paginacao')
 
@@ -20,7 +21,7 @@ const CAMPOS_REDE_PUBLICOS = [
     'endereco',
     'cep',
     'latitude',
-    'longitude'
+    'longitude', 'osm_tipo', 'osm_id', 'fonte_dados', 'avaliacao_media', 'total_avaliacoes'
 ]
 
 // ---| Funções Auxiliares de Normalização |---
@@ -37,6 +38,10 @@ const normalizarCep = (cep) => {
     const numeros = String(cep || '').replace(/\D/g, '')
     return numeros.length === 8 ? `${numeros.slice(0, 5)}-${numeros.slice(5)}` : null
 }
+
+const erroMidia = mensagem => Object.assign(new Error(mensagem),{code:'DADOS_INVALIDOS'})
+const validarMidias = async (dados,idInstituicao,tr) => {for(const campo of ['id_midia_thumb','id_midia_banner']){if(dados[campo]==null)continue;const m=await tr('tbl_midia').where({id:Number(dados[campo]),container:process.env.AZURE_STORAGE_CONTAINER || 'bloom-midias-instituicao',estado:'ativo',finalidade:'arquivo_institucional'}).first('blob_name','mime_type');if(!m||!/^image\//.test(m.mime_type)||!String(m.blob_name).startsWith(`inst_${idInstituicao}_`)||!/^[A-Za-z0-9._-]+$/.test(m.blob_name)||m.blob_name.includes('..')||m.blob_name.includes('_evidencia_'))throw erroMidia('Mídia inválida ou de outra instituição.');}}
+const anexarMidias = async (r,idInstituicao,tr=conexao) => {if(!r)return r;const m=await tr('tbl_rede_de_apoio').where({id:r.id_rede_de_apoio}).first('id_midia_thumb','id_midia_banner','foto_commons');const base=String(process.env.PUBLIC_API_BASE_URL||`http://localhost:${process.env.PORT||8082}`).replace(/\/$/,'');const url=async id=>{if(!id)return null;const m=await tr('tbl_midia').where({id,container:process.env.AZURE_STORAGE_CONTAINER||'bloom-midias-instituicao',estado:'ativo',finalidade:'arquivo_institucional'}).first('blob_name','mime_type');if(!m||!/^image\//.test(m.mime_type)||!String(m.blob_name).startsWith(`inst_${idInstituicao}_`)||!/^[A-Za-z0-9._-]+$/.test(m.blob_name)||m.blob_name.includes('..')||m.blob_name.includes('_evidencia_'))return null;return `${base}/v1/bloom/instituicao/arquivos/${encodeURIComponent(m.blob_name)}`;};return {...r,...m,foto_commons:fotoValida(m?.foto_commons),foto_thumb_url:await url(m?.id_midia_thumb),banner_url:await url(m?.id_midia_banner)};}
 
 // ---| Funções de Consulta de Categorias e Redes de Apoio |---
 
@@ -77,26 +82,28 @@ const listar = async (idInstituicao, paginacao = { page: 1, limit: 50, offset: 0
         .offset(paginacao.offset)
 
     return {
-        registros : registros,
+        registros : await Promise.all(registros.map(r=>anexarMidias(r,idInstituicao))),
         paginacao : montarMetadadosPaginacao(paginacao.page, paginacao.limit, total.total)
     }
 }
 
 // Função responsável por consultar os detalhes públicos de uma rede de apoio específica da instituição
 const obter = async (idRede, idInstituicao, transacao = conexao) => {
-    return transacao('vw_catalogo_redes_apoio')
+    const rede = await transacao('vw_catalogo_redes_apoio')
         .where({
             id_rede_de_apoio : idRede,
             id_instituicao   : idInstituicao
         })
         .select(CAMPOS_REDE_PUBLICOS)
         .first()
+    return anexarMidias(rede,idInstituicao,transacao)
 }
 
 // ---| Funções de Persistência, Atualização e Exclusão |---
 
 // Função responsável por cadastrar uma nova rede de apoio (manual ou OpenStreetMap) e vinculá-la à instituição
 const criar = async (dados, idInstituicao, idCategoria) => conexao.transaction(async (transacao) => {
+    await validarMidias(dados,idInstituicao,transacao);
     const possuiOrigemOsm = Boolean(dados.osm_tipo && dados.osm_id)
 
     if (possuiOrigemOsm) {
@@ -115,9 +122,11 @@ const criar = async (dados, idInstituicao, idCategoria) => conexao.transaction(a
     }
 
     const [idRede] = await transacao('tbl_rede_de_apoio').insert({
+        id_midia_thumb          : dados.id_midia_thumb ?? null,
+        id_midia_banner         : dados.id_midia_banner ?? null,
         nome                    : dados.nome.trim(),
-        descricao               : dados.descricao.trim(),
-        telefone                : dados.telefone.trim(),
+        descricao               : String(dados.descricao || '').trim(),
+        telefone                : String(dados.telefone || '').trim(),
         email                   : dados.email || null,
         latitude                : dados.latitude  === undefined || dados.latitude  === null || dados.latitude  === '' ? null : Number(dados.latitude),
         longitude               : dados.longitude === undefined || dados.longitude === null || dados.longitude === '' ? null : Number(dados.longitude),
@@ -126,7 +135,8 @@ const criar = async (dados, idInstituicao, idCategoria) => conexao.transaction(a
         fonte_dados             : possuiOrigemOsm ? 'openstreetmap'        : 'manual',
         url_site_ou_rede_social : dados.url_site_ou_rede_social || null,
         endereco                : dados.endereco.trim(),
-        cep                     : normalizarCep(dados.cep),
+        cep                     : normalizarCep(dados.cep) || '',
+        foto_commons            : dados.foto_commons ? JSON.stringify(dados.foto_commons) : null,
         id_categoria_rede_apoio : Number(idCategoria)
     })
 
@@ -148,9 +158,12 @@ const atualizar = async (idRede, dados, idInstituicao, idCategoria = undefined) 
         .first('id')
 
     if (!vinculo) return false
+    if (dados.id_midia_thumb !== undefined || dados.id_midia_banner !== undefined) {const links=await transacao('tbl_instituicao_rede_apoio').where({id_rede_de_apoio:idRede}).count({total:'*'}).first();if(Number(links.total)>1)throw erroMidia('Rede compartilhada; edição de mídias indisponível.');await validarMidias(dados,idInstituicao,transacao);}
 
     const campos = {}
     for (const campo of [
+        'id_midia_thumb',
+        'id_midia_banner',
         'nome',
         'descricao',
         'telefone',
@@ -165,10 +178,10 @@ const atualizar = async (idRede, dados, idInstituicao, idCategoria = undefined) 
     }
 
     if (campos.nome      !== undefined) campos.nome      = campos.nome.trim()
-    if (campos.descricao !== undefined) campos.descricao = campos.descricao.trim()
-    if (campos.telefone  !== undefined) campos.telefone  = campos.telefone.trim()
+    if (campos.descricao !== undefined) campos.descricao = String(campos.descricao || '').trim()
+    if (campos.telefone  !== undefined) campos.telefone  = String(campos.telefone || '').trim()
     if (campos.endereco  !== undefined) campos.endereco  = campos.endereco.trim()
-    if (campos.cep       !== undefined) campos.cep       = normalizarCep(campos.cep)
+    if (campos.cep       !== undefined) campos.cep       = normalizarCep(campos.cep) || ''
     if (campos.latitude  !== undefined) campos.latitude  = campos.latitude  === null || campos.latitude  === '' ? null : Number(campos.latitude)
     if (campos.longitude !== undefined) campos.longitude = campos.longitude === null || campos.longitude === '' ? null : Number(campos.longitude)
     if (campos.email     !== undefined && campos.email === '')                                       campos.email                   = null
@@ -201,6 +214,7 @@ const atualizar = async (idRede, dados, idInstituicao, idCategoria = undefined) 
         campos.fonte_dados = osmTipo && osmId ? 'openstreetmap' : 'manual'
     }
 
+    if (dados.foto_commons !== undefined) campos.foto_commons = dados.foto_commons ? JSON.stringify(dados.foto_commons) : null
     if (Object.keys(campos).length) {
         await transacao('tbl_rede_de_apoio')
             .where({ id: idRede })

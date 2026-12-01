@@ -19,7 +19,8 @@ const erro = (codigo, mensagem = codigo) => Object.assign(new Error(mensagem), {
 const agora = () => new Date()
 
 // Função auxiliar responsável por retornar a data atual no formato ISO (YYYY-MM-DD)
-const dataHoje = () => new Date().toISOString().slice(0, 10)
+const agenda = require('../../../service/integracao/agendaAcademica')
+const dataHoje = () => agenda.agoraLocal().data
 
 // Função auxiliar responsável por validar se um valor é um número inteiro positivo seguro
 const inteiro = (valor) => Number.isSafeInteger(Number(valor)) && Number(valor) > 0
@@ -591,6 +592,11 @@ const listarGradeHoraria = async (idAluno, idInstituicao = null) => {
         .select('grade.*', 'dia.id as id_dia_semana', 'dia.nome as dia_semana')
         .orderBy('grade.horario_inicio', 'asc')
 
+    const intervalos = await conexao('tbl_turma_intervalo as rel')
+        .leftJoin('tbl_intervalo as intervalo', 'intervalo.id', 'rel.id_intervalo')
+        .whereIn('rel.id_turma', idsTurmas)
+        .select('rel.id', 'rel.id_turma', conexao.raw('COALESCE(rel.horario_inicio, intervalo.horario_inicio) as horario_inicio'), conexao.raw('COALESCE(rel.horario_fim, intervalo.horario_fim) as horario_fim'))
+        .orderBy('rel.ordem')
     const resultado = new Map()
 
     for (const item of linhas) {
@@ -601,6 +607,8 @@ const listarGradeHoraria = async (idAluno, idInstituicao = null) => {
                 id               : chave,
                 id_materia_turma : chave,
                 id_materia       : Number(item.id_materia),
+                id_instituicao   : Number(item.id_instituicao),
+                intervalos       : intervalos.filter(x=>Number(x.id_turma)===Number(item.id_turma)),
                 disciplina       : item.materia,
                 sigla            : item.sigla_materia,
                 turma            : { id: Number(item.id_turma), nome: item.turma },
@@ -625,15 +633,15 @@ const listarGradeHoraria = async (idAluno, idInstituicao = null) => {
 
 // Função responsável por listar as ocorrências de aulas cadastradas no período (máx. 31 dias) com status de avaliação
 const listarAulas = async (idAluno, filtros = {}) => {
-    const idInstituicao = filtros.id_instituicao ? Number(filtros.id_instituicao) : null
+    const idInstituicao = (filtros.id_instituicao || filtros.instituicao_id) ? Number(filtros.id_instituicao || filtros.instituicao_id) : null
     const matriculas    = await buscarMatriculasAtivas(idAluno, idInstituicao)
     const grade         = await listarGradeHoraria(idAluno, idInstituicao)
     const inicio        = filtros.inicio || filtros.data || dataHoje()
     const fim           = filtros.fim    || inicio
 
     if (
-        !/^\d{4}-\d{2}-\d{2}$/.test(String(inicio)) ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(String(fim))    ||
+        !agenda.dataValida(String(inicio)) ||
+        !agenda.dataValida(String(fim))    ||
         inicio > fim
     ) {
         throw erro('DADOS_INVALIDOS', 'Informe um periodo de datas valido.')
@@ -655,11 +663,10 @@ const listarAulas = async (idAluno, filtros = {}) => {
 
     if (!idsMateriaTurma.length || !idsMatricula.length) return []
 
-    const ocorrencias = await conexao('tbl_aula_ocorrencia as ocorrencia')
+    const consultarOcorrencias = () => conexao('tbl_aula_ocorrencia as ocorrencia')
         .leftJoin('tbl_sala as sala_ocorrencia', 'sala_ocorrencia.id', 'ocorrencia.id_sala')
         .whereIn('ocorrencia.id_materia_turma', idsMateriaTurma)
         .whereBetween('ocorrencia.data_aula', [inicio, fim])
-        .whereNot('ocorrencia.status', 'cancelada')
         .select(
             'ocorrencia.id',
             'ocorrencia.id_materia_turma',
@@ -673,7 +680,16 @@ const listarAulas = async (idAluno, filtros = {}) => {
         .orderBy('ocorrencia.data_aula', 'asc')
         .orderBy('ocorrencia.horario_inicio', 'asc')
 
-    if (!ocorrencias.length) return []
+    let ocorrencias = await consultarOcorrencias()
+    const projetadas = agenda.projetar(grade, matriculas, inicio, fim, ocorrencias)
+    const vencidas = projetadas.filter(x=>x.encerrada).map(x=>x.registro)
+    if (vencidas.length) {
+        // A chave única (grade,data) impede duplicação entre estudantes e preserva cancelamentos concorrentes.
+        await conexao('tbl_aula_ocorrencia').insert(vencidas).onConflict(['id_materia_turma','data_aula']).ignore()
+        ocorrencias = await consultarOcorrencias()
+    }
+    const chavesAtuais = new Set(ocorrencias.map(x=>`${x.id_materia_turma}:${String(x.data_aula).slice(0,10)}`))
+    ocorrencias = ocorrencias.filter(x=>x.status!=='cancelada').concat(projetadas.filter(x=>!x.encerrada && !chavesAtuais.has(`${x.registro.id_materia_turma}:${x.registro.data_aula}`)).map(x=>({...x.registro, id:null})))
 
     const avaliacoes = await conexao('tbl_avaliacao_materia')
         .whereIn('id_matricula', idsMatricula)
@@ -694,12 +710,15 @@ const listarAulas = async (idAluno, filtros = {}) => {
             if (!matricula) return null
 
             const dataAula       = String(ocorrencia.data_aula).slice(0, 10)
+            if(dataAula < String(matricula.data_de_entrada).slice(0,10)) return null
             const chaveAvaliacao = `${Number(matricula.id_matricula)}:${Number(item.id_materia_turma)}:${dataAula}`
-            const id             = Number(ocorrencia.id)
+            const id             = ocorrencia.id == null ? null : Number(ocorrencia.id)
 
             return {
                 id                 : id,
                 id_aula_ocorrencia : id,
+                avaliavel          : id!==null && agenda.terminou(dataAula, ocorrencia.horario_fim || item.horario_fim),
+                intervalos         : item.intervalos,
                 id_materia_turma   : Number(item.id_materia_turma),
                 id_materia         : Number(item.id_materia),
                 id_matricula       : Number(matricula.id_matricula),
@@ -715,10 +734,11 @@ const listarAulas = async (idAluno, filtros = {}) => {
                 status             : ocorrencia.status,
                 status_avaliacao   : aulasAvaliadas.has(chaveAvaliacao)
                     ? 'avaliada'
-                    : (dataAula > dataHoje() ? 'futura' : 'pendente')
+                    : (id===null || !agenda.terminou(dataAula, ocorrencia.horario_fim || item.horario_fim) ? 'futura' : 'pendente')
             }
         })
         .filter(Boolean)
+        .sort((a,b)=>`${a.data_aula}T${a.horario_inicio}`.localeCompare(`${b.data_aula}T${b.horario_inicio}`))
 }
 
 // Função responsável por consultar os detalhes de uma ocorrência específica de aula vinculada ao estudante
@@ -747,6 +767,7 @@ const obterAula = async (idAluno, idAula, filtros = {}) => {
             'materia_turma.ativo' : 1
         })
         .whereNot('ocorrencia.status', 'cancelada')
+        .whereRaw('ocorrencia.data_aula >= matricula.data_de_entrada')
         .first(
             'ocorrencia.id as id',
             'ocorrencia.id as id_aula_ocorrencia',
@@ -785,7 +806,7 @@ const obterAula = async (idAluno, idAula, filtros = {}) => {
             id_turma           : Number(ocorrencia.id_turma),
             id_curso           : Number(ocorrencia.id_curso),
             id_instituicao     : Number(ocorrencia.id_instituicao),
-            status_avaliacao   : avaliacao ? 'avaliada' : (ocorrencia.data_aula > dataHoje() ? 'futura' : 'pendente')
+            status_avaliacao   : avaliacao ? 'avaliada' : (!agenda.terminou(String(ocorrencia.data_aula).slice(0,10), ocorrencia.horario_fim) ? 'futura' : 'pendente')
         }
     }
 
@@ -800,6 +821,7 @@ const listarEventos = async (idAluno, filtros = {}) => {
         .innerJoin('tbl_instituicao as instituicao', 'instituicao.id', 'evento.id_instituicao')
         .where('evento.id_aluno', idAluno)
 
+    if (filtros.id_evento)      consulta.andWhere('evento.id_evento', Number(filtros.id_evento))
     if (filtros.inicio)         consulta.andWhere('evento.data_evento', '>=', filtros.inicio)
     if (filtros.fim)            consulta.andWhere('evento.data_evento', '<=', filtros.fim)
     if (filtros.instituicao_id) consulta.andWhere('evento.id_instituicao', Number(filtros.instituicao_id))
@@ -839,7 +861,7 @@ const listarEventos = async (idAluno, filtros = {}) => {
 
 // Função responsável por obter os detalhes de um evento específico acessível ao estudante
 const obterEvento = async (idAluno, idEvento) => {
-    const resultado = await listarEventos(idAluno, { limite: 100 })
+    const resultado = await listarEventos(idAluno, { id_evento: idEvento, limite: 1 })
     return resultado.find((item) => item.id === Number(idEvento)) || null
 }
 
@@ -920,6 +942,7 @@ const cancelarParticipacaoEvento = async (idAluno, idEvento) => conexao.transact
 // Função responsável por listar as publicações do feed institucional com filtros, contadores de curtidas e leitura
 const listarFeed = async (idAluno, filtros = {}) => {
     const consulta = conexao('vw_comunicados_estudante as comunicado')
+        .innerJoin('tbl_comunicado as config', 'config.id', 'comunicado.id_comunicado')
         .innerJoin('tbl_instituicao as instituicao', 'instituicao.id', 'comunicado.id_instituicao')
         .where('comunicado.id_aluno', idAluno)
 
@@ -936,6 +959,8 @@ const listarFeed = async (idAluno, filtros = {}) => {
     const registros = await consulta
         .select(
             'comunicado.*',
+            'config.permitir_comentarios as permitir_comentarios',
+            'config.permitir_perguntas_anonimas as permitir_perguntas_anonimas',
             'instituicao.nome as nome_instituicao',
             'instituicao.logo as logo_instituicao',
             'instituicao.verificada as instituicao_verificada',
@@ -960,7 +985,11 @@ const listarFeed = async (idAluno, filtros = {}) => {
             subtitulo             : item.subtitulo,
             previa_conteudo       : item.descricao,
             conteudo              : item.conteudo,
-            publicado_em          : item.publicado_em,
+            publicado_em          : item.publicado_em || item.data_comunicado,
+            data_comunicado       : item.data_comunicado,
+            id_evento             : item.id_evento,
+            permitir_comentarios : Boolean(Number(item.permitir_comentarios)),
+            permitir_perguntas_anonimas : Boolean(Number(item.permitir_perguntas_anonimas)),
             imagem_capa_url       : item.url_banner || item.url_imagem,
             nova                  : !Boolean(Number(item.lido)),
             total_curtidas        : Number(item.total_curtidas || 0),
@@ -995,6 +1024,7 @@ const obterPublicacao = async (idAluno, idComunicado) => {
 
     if (!item) return null
 
+    const permissoes = await conexao('tbl_comunicado').where({id:idComunicado}).first('permitir_comentarios','permitir_perguntas_anonimas');
     const evento = item.id_evento
         ? await conexao('tbl_evento')
             .where({ id: item.id_evento })
@@ -1023,10 +1053,12 @@ const obterPublicacao = async (idAluno, idComunicado) => {
             descricao                   : item.descricao,
             conteudo                    : item.conteudo,
             observacoes                 : item.observacoes,
-            publicado_em                : item.publicado_em,
+            publicado_em                : item.publicado_em || item.data_comunicado,
+            data_comunicado             : item.data_comunicado,
             imagem_banner_url           : item.url_banner || item.url_imagem,
             tags                        : tags.map((tag) => tag.nome),
-            permitir_perguntas_anonimas : Boolean(Number(item.permitir_perguntas_anonimas))
+            permitir_perguntas_anonimas : Boolean(Number(permissoes?.permitir_perguntas_anonimas)),
+            permitir_comentarios : Boolean(Number(permissoes?.permitir_comentarios))
         },
         evento      : evento
             ? {
@@ -1125,8 +1157,8 @@ const listarInteracoes = async (idAluno, idComunicado) => {
 }
 
 // Função responsável por registrar um novo comentário ou pergunta do estudante em uma publicação
-const criarInteracao = async (idAluno, idComunicado, dados, tipo) => {
-    const item = await conexao('vw_comunicados_estudante')
+const criarInteracao = async (idAluno, idComunicado, dados, tipo) => conexao.transaction(async transacao => {
+    const item = await transacao('vw_comunicados_estudante')
         .where({
             id_aluno      : idAluno,
             id_comunicado : idComunicado
@@ -1135,18 +1167,17 @@ const criarInteracao = async (idAluno, idComunicado, dados, tipo) => {
 
     if (!item) return null
 
+    const permissoes = await transacao('tbl_comunicado').where({id:idComunicado}).forUpdate().first('permitir_comentarios','permitir_perguntas_anonimas');
+    if (!permissoes || !Number(tipo === 'PERGUNTA' ? permissoes.permitir_perguntas_anonimas : permissoes.permitir_comentarios)) throw erro('DADOS_INVALIDOS','Interações desativadas nesta publicação.');
     const texto = String(dados.conteudo || '').trim()
     if (!texto || texto.length > 1000) {
         throw erro('DADOS_INVALIDOS', 'O conteudo deve conter de 1 a 1000 caracteres.')
     }
 
-    const anonimo = tipo === 'PERGUNTA' && Boolean(dados.anonima)
-    if (anonimo && !Number(item.permitir_perguntas_anonimas)) {
-        throw erro('PERGUNTA_ANONIMA_NAO_PERMITIDA')
-    }
+    const anonimo = tipo === 'PERGUNTA' && [true,1,'1','true'].includes(dados.anonima)
 
-    const aluno = await buscarAluno(idAluno)
-    const [id]  = await conexao('tbl_comentario').insert({
+    const aluno = await buscarAluno(idAluno,transacao)
+    const [id]  = await transacao('tbl_comentario').insert({
         texto             : texto,
         data_hora         : agora(),
         tipo_interacao    : tipo,
@@ -1164,7 +1195,7 @@ const criarInteracao = async (idAluno, idComunicado, dados, tipo) => {
         anonima   : anonimo,
         criada_em : agora()
     }
-}
+})
 
 // Função responsável por listar as perguntas enviadas pelo estudante em uma publicação específica
 const listarMinhasPerguntas = async (idAluno, idComunicado) => {
@@ -1270,24 +1301,29 @@ const descurtirComentario = async (idAluno, idComentario) => {
 }
 
 // Função responsável por registrar a resposta do estudante a um comentário existente
-const responderComentario = async (idAluno, idComentario, dados) => {
-    const pai = await conexao('tbl_comentario as comentario')
+const responderComentario = async (idAluno, idComentario, dados) => conexao.transaction(async transacao => {
+    const pai = await transacao('tbl_comentario as comentario')
         .innerJoin('vw_comunicados_estudante as feed', function () {
-            this.on('feed.id_comunicado', 'comentario.id_comunicado')
-                .andOn('feed.id_aluno', '=', conexao.raw('?', [idAluno]))
+            this.on('feed.id_comunicado', '=', 'comentario.id_comunicado')
+                .andOn('feed.id_aluno', '=', transacao.raw('?', [idAluno]))
         })
         .where({ 'comentario.id': idComentario })
-        .first('comentario.id', 'comentario.id_comunicado')
+        .whereNull('comentario.removido_em')
+        .whereNot('comentario.status', 'removida')
+        .first('comentario.id', 'comentario.id_comunicado', 'comentario.tipo_interacao')
 
     if (!pai) return null
+    if (String(pai.tipo_interacao).toUpperCase() !== 'COMENTARIO') throw erro('DADOS_INVALIDOS','Somente comentários aceitam respostas de estudantes.')
 
+    const permissoes = await transacao('tbl_comunicado').where({id:pai.id_comunicado}).forUpdate().first('permitir_comentarios');
+    if (!permissoes || !Number(permissoes.permitir_comentarios)) throw erro('DADOS_INVALIDOS','Comentários desativados nesta publicação.');
     const texto = String(dados.conteudo || '').trim()
     if (!texto || texto.length > 1000) {
         throw erro('DADOS_INVALIDOS', 'O conteudo deve conter de 1 a 1000 caracteres.')
     }
 
-    const aluno = await buscarAluno(idAluno)
-    const [id]  = await conexao('tbl_comentario').insert({
+    const aluno = await buscarAluno(idAluno,transacao)
+    const [id]  = await transacao('tbl_comentario').insert({
         texto             : texto,
         data_hora         : agora(),
         tipo_interacao    : 'COMENTARIO',
@@ -1303,7 +1339,7 @@ const responderComentario = async (idAluno, idComentario, dados) => {
         id_comentario_pai : Number(idComentario),
         conteudo          : texto
     }
-}
+})
 
 // Função responsável por realizar a exclusão lógica de um comentário pertencente ao estudante
 const removerComentario = async (idAluno, idComentario) => {
@@ -1325,6 +1361,7 @@ const removerComentario = async (idAluno, idComentario) => {
 // ---| Redes de Apoio e Avaliações |---
 
 // Função responsável por listar as redes de apoio ativas vinculadas às instituições do estudante, ordenadas por distância
+const { fotoValida } = require('../../../service/geoapify/commonsService')
 const listarRedesApoio = async (idAluno, filtros = {}) => {
     const matriculas      = await buscarMatriculasAtivas(idAluno)
     const idsInstituicoes = [...new Set(matriculas.map((item) => Number(item.id_instituicao)))]
@@ -1335,6 +1372,8 @@ const listarRedesApoio = async (idAluno, filtros = {}) => {
         .whereIn('id_instituicao', idsInstituicoes)
         .where('ativa', 1)
 
+    if (filtros.instituicao_id !== undefined) consulta.where('id_instituicao', Number(filtros.instituicao_id));
+    if (filtros.idRede !== undefined) consulta.where('id_rede_de_apoio', Number(filtros.idRede));
     if (filtros.termo_busca) {
         consulta.andWhere((q) => {
             q.where('nome', 'like', `%${filtros.termo_busca}%`)
@@ -1348,10 +1387,17 @@ const listarRedesApoio = async (idAluno, filtros = {}) => {
         .orderBy('nome', 'asc')
         .limit(limitar(filtros.limite, 50, 100))
 
+    const idsRedes = [...new Set(registros.map(r=>r.id_rede_de_apoio))];
+    const fotos = idsRedes.length ? await conexao('tbl_rede_de_apoio').whereIn('id',idsRedes).select('id','foto_commons') : [];
+    const fotosPorId = new Map(fotos.map(r=>[Number(r.id),fotoValida(r.foto_commons)]));
+    const idsMidia = [...new Set(registros.flatMap(r=>[r.id_midia_thumb,r.id_midia_banner]).filter(Boolean))];
+    const midias = idsMidia.length ? await conexao('tbl_midia').whereIn('id',idsMidia).where({container:process.env.AZURE_STORAGE_CONTAINER || 'bloom-midias-instituicao',estado:'ativo',finalidade:'arquivo_institucional'}).select('id','blob_name','mime_type') : [];
+    const base = String(process.env.PUBLIC_API_BASE_URL || `http://localhost:${process.env.PORT || 8082}`).replace(/\/$/,'');
+    const urlMidia = id => { const m=midias.find(m=>Number(m.id)===Number(id)); if(!m || !/^image\//.test(m.mime_type))return null;const nome=String(m.blob_name);const dono=Number(nome.match(/^inst_(\d+)_/)?.[1]);if(!idsInstituicoes.includes(dono)||!/^inst_\d+_[A-Za-z0-9._-]+$/.test(nome)||nome.includes('..')||nome.includes('_evidencia_'))return null;return `${base}/v1/bloom/instituicao/arquivos/${encodeURIComponent(nome)}`;};
     const latitude  = Number(filtros.latitude)
     const longitude = Number(filtros.longitude)
 
-    return registros
+    return [...new Map(registros.map(r=>[Number(r.id_rede_de_apoio),r])).values()]
         .map((item) => {
             let distancia = null
 
@@ -1377,8 +1423,12 @@ const listarRedesApoio = async (idAluno, filtros = {}) => {
                 nome                     : item.nome,
                 especialidade            : item.especialidade || item.categoria,
                 descricao                : item.descricao,
-                foto_thumb_url           : null,
-                banner_url               : null,
+                fonte_dados              : item.fonte_dados,
+                osm_tipo                 : item.osm_tipo,
+                osm_id                   : item.osm_id,
+                foto_commons             : fotosPorId.get(Number(item.id_rede_de_apoio)) || null,
+                foto_thumb_url           : urlMidia(item.id_midia_thumb),
+                banner_url               : urlMidia(item.id_midia_banner),
                 midias                   : {
                     foto_thumb_id : item.id_midia_thumb  ? Number(item.id_midia_thumb)  : null,
                     banner_id     : item.id_midia_banner ? Number(item.id_midia_banner) : null
@@ -1402,7 +1452,7 @@ const listarRedesApoio = async (idAluno, filtros = {}) => {
 
 // Função responsável por consultar os detalhes de uma rede de apoio específica acessível ao estudante
 const obterRedeApoio = async (idAluno, idRede) => {
-    const registros = await listarRedesApoio(idAluno, { limite: 100 })
+    const registros = await listarRedesApoio(idAluno, { limite: 1, idRede })
     return registros.find((item) => item.id === Number(idRede)) || null
 }
 
@@ -1454,7 +1504,7 @@ const avaliarRedeApoio = async (idAluno, idRede, dados) => {
 const listarCatalogosDenuncia = async (idAluno, idInstituicao) => {
     await exigirMatriculaAtiva(idAluno, idInstituicao)
 
-    const [tipos, envolvidos, locais] = await Promise.all([
+    const [tipos, envolvidos, locais, salas] = await Promise.all([
         conexao('tbl_tipo_denuncia')
             .where({ ativo: 1 })
             .select('id', 'nome', 'codigo')
@@ -1469,13 +1519,16 @@ const listarCatalogosDenuncia = async (idAluno, idInstituicao) => {
                 ativo          : 1
             })
             .select('id', 'nome', 'descricao')
-            .orderBy('nome', 'asc')
+            .orderBy('nome', 'asc'),
+        conexao('tbl_sala').where({id_instituicao:idInstituicao}).select('id','nome','descricao','ativa').orderBy('nome','asc')
     ])
+    const nomesSalas=new Set(salas.map(x=>x.nome.trim().toLocaleLowerCase('pt-BR')))
+    const opcoes=[...salas.filter(x=>Number(x.ativa)===1).map(x=>({...x,id:`sala:${x.id}`,origem:'sala'})),...locais.filter(x=>!nomesSalas.has(x.nome.trim().toLocaleLowerCase('pt-BR')))].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'))
 
     return {
         tipos_denuncia : tipos,
         envolvidos     : envolvidos,
-        locais         : locais
+        locais         : opcoes
     }
 }
 
@@ -1584,7 +1637,16 @@ const criarDenuncia = async (idAluno, dados, evidencias = []) => conexao.transac
 
     if (!statusInicial) throw erro('CATALOGO_AUSENTE', 'Status inicial de denuncia ausente.')
 
-    const localId = dados.local_id ? Number(dados.local_id) : null
+    const valorLocal=String(dados.local_id || '')
+    let nomeSala=null
+    if(valorLocal.startsWith('sala:')){
+        const idSala=Number(valorLocal.slice(5))
+        if(!inteiro(idSala))throw erro('DADOS_INVALIDOS','Sala invalida.')
+        const sala=await transacao('tbl_sala').where({id:idSala,id_instituicao:idInstituicao,ativa:1}).first('nome')
+        if(!sala)throw erro('DADOS_INVALIDOS','A sala selecionada nao pertence a instituicao ou esta inativa.')
+        nomeSala=String(sala.nome).slice(0,100)
+    } else if(valorLocal && !inteiro(Number(valorLocal))) throw erro('DADOS_INVALIDOS','Local invalido.')
+    const localId = valorLocal && nomeSala===null ? Number(valorLocal) : null
     if (
         localId &&
         !await transacao('tbl_local_instituicao')
@@ -1608,7 +1670,7 @@ const criarDenuncia = async (idAluno, dados, evidencias = []) => conexao.transac
         data_hora                : agora(),
         data_ocorrencia          : dados.data_ocorrencia    || null,
         horario_aproximado       : dados.horario_aproximado || null,
-        local                    : dados.local_nome         || null,
+        local                    : nomeSala || dados.local_nome || null,
         anonima                  : Number(!identificada),
         identificada_em          : identificada ? agora()          : null,
         id_usuario_identificacao : identificada ? aluno.id_usuario : null,
@@ -1784,7 +1846,7 @@ const identificarDenuncia = async (idAluno, idDenuncia) => conexao.transaction(a
         id_denuncia : idDenuncia,
         id_usuario  : aluno.id_usuario,
         acao        : 'IDENTIDADE_COMPARTILHADA',
-        detalhe     : 'O estudante solicitou compartilhar sua identidade.',
+        detalhe     : JSON.stringify({ mensagem: 'O estudante solicitou compartilhar sua identidade.' }),
         criado_em   : agora()
     })
 
@@ -2219,6 +2281,14 @@ const enviarMensagemInstituicao = async (idInstituicao, idDenuncia, idUsuario, i
 })
 
 // Função responsável por consultar os detalhes completos, histórico e evidências de uma denúncia na visão institucional
+// Identidade somente após identificação explícita e dentro da instituição autorizada.
+const obterPerfilIdentificadoDenuncia = async (idInstituicao, idDenuncia) => {
+    const vinculo = await conexao('vw_denuncias_instituicao').where({id_instituicao:idInstituicao,id_denuncia:idDenuncia,anonima:0}).first('id_aluno_identificado')
+    if (!vinculo || !inteiro(vinculo.id_aluno_identificado)) return null
+    return await conexao('tbl_aluno as a').join('tbl_usuario as u','u.id','a.id_usuario')
+        .where('a.id',vinculo.id_aluno_identificado).first('a.id','u.nome','a.foto_de_perfil','a.id_midia_foto') || null
+}
+
 const obterDenunciaInstituicao = async (idInstituicao, idDenuncia) => {
     const denuncia = await conexao('vw_denuncias_instituicao')
         .where({
@@ -2228,6 +2298,7 @@ const obterDenunciaInstituicao = async (idInstituicao, idDenuncia) => {
         .first()
 
     if (!denuncia) return null
+    const perfilIdentificado = Number(denuncia.anonima) === 0 ? await obterPerfilIdentificadoDenuncia(idInstituicao,idDenuncia) : null
 
     const [historico, evidencias] = await Promise.all([
         conexao('vw_historico_denuncia_instituicao')
@@ -2258,6 +2329,7 @@ const obterDenunciaInstituicao = async (idInstituicao, idDenuncia) => {
             envolvidos            : denuncia.tipos_envolvidos,
             anonima               : Boolean(Number(denuncia.anonima)),
             id_aluno_identificado : denuncia.id_aluno_identificado ? Number(denuncia.id_aluno_identificado) : null,
+            aluno_identificado : perfilIdentificado ? { id: Number(perfilIdentificado.id), nome: perfilIdentificado.nome, possui_foto: Boolean(perfilIdentificado.foto_de_perfil || perfilIdentificado.id_midia_foto) } : null,
             status                : denuncia.status_atual,
             codigo_status         : denuncia.codigo_status,
             chat_id               : denuncia.id_chat_anonimo ? Number(denuncia.id_chat_anonimo) : null,
@@ -2523,6 +2595,7 @@ module.exports = {
     listarDenunciasInstituicao,
     resumirDenunciasInstituicao,
     obterDenunciaInstituicao,
+    obterPerfilIdentificadoDenuncia,
     alterarStatusDenuncia,
     listarMensagensDenunciaInstituicao,
     enviarMensagemInstituicao,
