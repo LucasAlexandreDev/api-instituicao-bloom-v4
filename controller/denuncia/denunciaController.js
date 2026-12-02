@@ -8,7 +8,7 @@
 const dao                                   = require('../../model/DAO/integracao/estudanteIntegracaoDAO')
 const { enviarResposta, enviarErroInterno } = require('../../config/configMessages')
 const { inteiroPositivo }                   = require('../../utils/validacao')
-const { nomeSalaDenuncia }                  = require('../../service/chat/chatDenunciaSocket')
+const { nomeSalaDenuncia, emitirEventoSeguro }                  = require('../../service/chat/chatDenunciaSocket')
 
 // ---| Constantes de Configuração |---
 const STATUS_PERMITIDOS = [
@@ -25,7 +25,7 @@ const emitirEventoDenuncia = (request, idDenuncia, evento, dados) => {
     const io = request.app.get('io')
 
     if (io) {
-        io.to(nomeSalaDenuncia(idDenuncia)).emit(evento, dados)
+        return emitirEventoSeguro(io,idDenuncia,evento,dados)
     }
 }
 

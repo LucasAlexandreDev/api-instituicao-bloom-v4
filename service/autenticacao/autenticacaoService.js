@@ -29,7 +29,7 @@ const requisitarAutenticacao = async (caminho, metodo = 'GET', corpo = undefined
             method: metodo,
             headers,
             body: corpo === undefined ? undefined : JSON.stringify(corpo),
-            signal: AbortSignal.timeout(Number(process.env.AUTH_API_TIMEOUT_MS || 5000))
+            signal: AbortSignal.timeout(Number(caminho.startsWith('/cadastro/adm/funcionario') ? (process.env.AUTH_FUNCIONARIO_TIMEOUT_MS || 45000) : (process.env.AUTH_API_TIMEOUT_MS || 5000)))
         })
     } catch (error) {
         const falha = new Error('Falha de comunicacao com a API de Autenticacao')
@@ -85,7 +85,7 @@ const validarSessao = async (token) => {
 const cadastrarFuncionario = async (dados, authorization) => requisitarAutenticacao('/cadastro/adm/funcionario', 'POST', dados, authorization)
 
 // Função responsável por solicitar à API de Autenticação o envio do link de recuperação para o e-mail do funcionário
-const solicitarRecuperacaoSenha = async (email) => requisitarAutenticacao('/recuperar-senha', 'POST', { email })
+const solicitarRecuperacaoSenha = async (idFuncionario,idInstituicao,authorization) => requisitarAutenticacao(`/cadastro/adm/funcionario/${idFuncionario}/codigo`, 'POST', {id_instituicao:idInstituicao},authorization)
 
 // ---| Export das Funções |---
 module.exports = {

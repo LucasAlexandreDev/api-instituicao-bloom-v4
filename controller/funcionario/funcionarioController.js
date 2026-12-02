@@ -52,7 +52,7 @@ const cadastrarFuncionario = async (request, response) => {
     if (!textoValido(dados.nome, 150, true)) return enviarResposta(response, 'DADOS_INVALIDOS', {}, 'nome')
     if (!emailValido(dados.email))           return enviarResposta(response, 'DADOS_INVALIDOS', {}, 'email')
     if (!inteiroPositivo(dados.id_cargo))    return enviarResposta(response, 'DADOS_INVALIDOS', {}, 'id_cargo')
-    if (!urlValida(dados.url_foto))          return enviarResposta(response, 'DADOS_INVALIDOS', {}, 'url_foto')
+    if (dados.url_foto && !urlValida(dados.url_foto))          return enviarResposta(response, 'DADOS_INVALIDOS', {}, 'url_foto')
 
     try {
         validarConfiguracaoToken()
@@ -60,6 +60,11 @@ const cadastrarFuncionario = async (request, response) => {
         const cargo = await funcionarioDAO.verificarCargo(Number(dados.id_cargo))
         if (!cargo) return enviarResposta(response, 'DADOS_INVALIDOS', {}, 'id_cargo')
 
+        if (!dados.url_foto) {
+            const buffer = require('../../service/armazenamento/avatarFuncionario').gerarAvatar(dados.nome);
+            const midia = await require('../../service/armazenamento/armazenamentoService').enviarArquivo(request.idInstituicao,request.usuarioAutenticado.id_usuario,{buffer,size:buffer.length,originalname:'avatar.png'},'avatar_funcionario');
+            dados.url_foto = midia.url;
+        }
         const cadastro = await autenticacaoService.cadastrarFuncionario({
             nome     : dados.nome.trim(),
             email    : dados.email.trim().toLowerCase(),
@@ -71,6 +76,8 @@ const cadastrarFuncionario = async (request, response) => {
             if (cadastro.status === 400) return enviarResposta(response, 'DADOS_INVALIDOS', {}, 'A API de Autenticacao recusou os dados enviados.')
             if (cadastro.status === 409) return enviarResposta(response, 'CONFLITO', {}, 'O e-mail informado ja possui cadastro ou existe outro conflito.')
             if (cadastro.status === 429) return enviarResposta(response, 'LIMITE_TENTATIVAS')
+            if (cadastro.status === 403) return enviarResposta(response, 'PERFIL_NAO_AUTORIZADO')
+            if (cadastro.body?.message) return enviarResposta(response, 'SERVICO_AUTENTICACAO_INDISPONIVEL', {}, cadastro.body.message)
 
             return enviarResposta(response, 'SERVICO_AUTENTICACAO_INDISPONIVEL')
         }
@@ -210,9 +217,10 @@ const solicitarRedefinicaoSenha = async (request, response) => {
         const usuario = await funcionarioDAO.buscarEmailFuncionario(request.idInstituicao, Number(idFuncionario))
         if (!usuario) return enviarResposta(response, 'FUNCIONARIO_NAO_ENCONTRADO')
 
-        const resultado = await autenticacaoService.solicitarRecuperacaoSenha(usuario.email)
-        if (resultado.status < 200 || resultado.status >= 300) {
-            return enviarResposta(response, 'SERVICO_AUTENTICACAO_INDISPONIVEL')
+        const resultado = await autenticacaoService.solicitarRecuperacaoSenha(Number(idFuncionario),request.idInstituicao,request.headers.authorization)
+        if (resultado.status < 200 || resultado.status >= 300 || !resultado.body?.response?.codigo_enviado) {
+            const chave = resultado.status === 429 ? 'LIMITE_TENTATIVAS' : resultado.status === 409 ? 'CONFLITO' : resultado.status === 403 ? 'PERFIL_NAO_AUTORIZADO' : 'SERVICO_AUTENTICACAO_INDISPONIVEL';
+            return enviarResposta(response, chave, {}, resultado.body?.message || 'Envio nao confirmado. Confira o estado antes de gerar outro codigo.');
         }
 
         const funcionario = await funcionarioDAO.buscarDetalhePorInstituicao(request.idInstituicao, Number(idFuncionario))
@@ -221,8 +229,8 @@ const solicitarRedefinicaoSenha = async (request, response) => {
             funcionario       : funcionario,
             redefinicao_senha : {
                 email            : usuario.email,
-                link_enviado     : true,
-                validade_minutos : 15
+                codigo_enviado   : true,
+                validade_minutos : resultado.body.response.validade_minutos
             }
         })
     } catch (error) {

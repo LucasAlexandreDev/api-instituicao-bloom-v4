@@ -24,6 +24,7 @@ const montarConsulta = (idInstituicao, status = 'todas') => {
     return consulta
 }
 
+const estadoCredencial = () => conexao.raw(`CASE WHEN usuario.status_conta = 1 THEN 'senha_definida' WHEN EXISTS (SELECT 1 FROM tbl_recuperacao_senha r WHERE r.id_usuario=usuario.id AND r.finalidade='primeiro_acesso' AND r.usado_em IS NULL AND r.expira_em > NOW() AND r.canal='email' AND LEFT(r.codigo_hash,7)='sha256:') THEN 'troca_pendente' WHEN EXISTS (SELECT 1 FROM tbl_recuperacao_senha r WHERE r.id_usuario=usuario.id AND r.finalidade='primeiro_acesso' AND r.usado_em IS NULL AND r.expira_em > NOW() AND r.canal='email') THEN 'codigo_pendente' ELSE 'sem_codigo_valido' END AS estado_credencial`);
 // ---| Funções de Consulta de Funcionários |---
 
 // Função responsável por listar funcionários paginados de uma instituição acompanhados dos contadores de cards por status
@@ -42,6 +43,7 @@ const listarPorInstituicao = async (idInstituicao, paginacao = { page: 1, limit:
             'usuario.nome',
             'usuario.email',
             'usuario.status_conta',
+            estadoCredencial(),
             'funcionario.id_cargo',
             'cargo.nome as cargo',
             'funcionario.url_foto'
@@ -91,6 +93,7 @@ const buscarDetalhePorInstituicao = async (idInstituicao, idFuncionario, transac
             'usuario.nome',
             'usuario.email',
             'usuario.status_conta',
+            estadoCredencial(),
             'funcionario.id_cargo',
             'cargo.nome as cargo',
             'funcionario.url_foto'

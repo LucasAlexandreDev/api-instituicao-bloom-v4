@@ -134,6 +134,20 @@ const buscarAcessoDenuncia = async (socket, idDenuncia) => {
     }
 }
 
+// Revalida funcionários antes de entregar eventos privados em conexões já abertas.
+const emitirEventoSeguro = async (io,idDenuncia,evento,dados) => {
+    try {
+        const sockets = await io.in(nomeSalaDenuncia(idDenuncia)).fetchSockets();
+        await Promise.all(sockets.map(async s => {
+            if (s.data.perfil === 'funcionario') {
+                try { if (!await buscarAcessoDenuncia(s,idDenuncia)) { s.disconnect(true); return; } }
+                catch (_) { s.disconnect(true); return; }
+            }
+            s.emit(evento,dados);
+        }));
+    } catch (_) { console.warn('[Bloom][Chat] Notificacao em tempo real indisponivel.'); }
+};
+
 // Função responsável por invocar o callback de ACK do Socket.IO quando fornecido
 const responder = (callback, dados) => {
     if (typeof callback === 'function') callback(dados)
@@ -214,7 +228,7 @@ const configurarChatDenuncia = (io) => {
                 if (!mensagem) return responder(callback, { sucesso: false, codigo: 'DENUNCIA_NAO_ENCONTRADA' })
 
                 if (!mensagem.repeticao_idempotente) {
-                    io.to(sala).emit('denuncia:mensagem:nova', {
+                    await emitirEventoSeguro(io,idDenuncia,'denuncia:mensagem:nova', {
                         id_denuncia: idDenuncia,
                         mensagem
                     })
@@ -241,5 +255,6 @@ const configurarChatDenuncia = (io) => {
 // ---| Export das Funções |---
 module.exports = {
     configurarChatDenuncia,
+    emitirEventoSeguro,
     nomeSalaDenuncia
 }

@@ -9,7 +9,7 @@ const dao                                   = require('../../model/DAO/integraca
 const evidenciaService                      = require('../../service/armazenamento/evidenciaService')
 const armazenamentoService                  = require('../../service/armazenamento/armazenamentoService')
 const { enviarResposta, enviarErroInterno } = require('../../config/configMessages')
-const { nomeSalaDenuncia }                  = require('../../service/chat/chatDenunciaSocket')
+const { nomeSalaDenuncia, emitirEventoSeguro }                  = require('../../service/chat/chatDenunciaSocket')
 
 // ---| Funções Auxiliares de Execução, Parsing e Socket |---
 
@@ -56,7 +56,7 @@ const executar = (contexto, operacao, montarDados = (resultado) => resultado, ch
 // Função auxiliar responsável por emitir eventos em tempo real via Socket.IO para a sala da denúncia
 const emitirEventoDenuncia = (request, idDenuncia, evento, dados) => {
     const io = request.app.get('io')
-    if (io) io.to(nomeSalaDenuncia(idDenuncia)).emit(evento, dados)
+    if (io) return emitirEventoSeguro(io,idDenuncia,evento,dados)
 }
 
 // Função auxiliar responsável por extrair o payload JSON do corpo da requisição (suportando multipart com campo textual 'dados')

@@ -1,0 +1,237 @@
+BLOOM | INSTITUTO HORIZONTE VERDE
+ACESSOS — AMBIENTE DE DESENVOLVIMENTO
+==============================================================================
+
+ADMINISTRAÇÃO
+------------------------------------------------------------------------------
+Helena Duarte
+  E-mail : helena.duarte@horizonteverde.example.org
+  Senha  : Hv@fb79287a99!
+
+
+FUNCIONÁRIOS
+------------------------------------------------------------------------------
+Marcos Lima
+  E-mail : marcos.lima@horizonteverde.example.org
+  Senha  : Hv@fe703add3c!
+
+Clara Nunes
+  E-mail : clara.nunes@horizonteverde.example.org
+  Senha  : Hv@0d22a7f2ce!
+
+Rafael Prado
+  E-mail : rafael.prado@horizonteverde.example.org
+  Senha  : Hv@b5ce69f823!
+
+Sofia Ribeiro
+  E-mail : sofia.ribeiro@horizonteverde.example.org
+  Senha  : Hv@e2c7811d66!
+
+Diego Mota
+  E-mail : diego.mota@horizonteverde.example.org
+  Senha  : Hv@c42ae6b561!
+
+Camila Torres
+  E-mail : camila.torres@horizonteverde.example.org
+  Senha  : Hv@3b53818151!
+
+
+TURMA DS-2026A — 18 ALUNOS
+------------------------------------------------------------------------------
+Lívia Campos | Apelido: Liv
+  E-mail : livia.campos@horizonteverde.example.org
+  Senha  : Hv@9fca1125e4!
+
+Miguel Oliveira | Apelido: Migs
+  E-mail : miguel.oliveira@horizonteverde.example.org
+  Senha  : Hv@13218828c0!
+
+Isabela Prado | Apelido: Bela
+  E-mail : isabela.prado@horizonteverde.example.org
+  Senha  : Hv@e836ed3c2b!
+
+Arthur Cardoso | Apelido: Tutu
+  E-mail : arthur.cardoso@horizonteverde.example.org
+  Senha  : Hv@51fe9bf049!
+
+Beatriz Almeida | Apelido: Bia
+  E-mail : beatriz.almeida@horizonteverde.example.org
+  Senha  : Hv@9c06b5bd63!
+
+Theo Lopes | Apelido: Teozin
+  E-mail : theo.lopes@horizonteverde.example.org
+  Senha  : Hv@02479e9c64!
+
+Mariana Freitas | Apelido: Mari
+  E-mail : mariana.freitas@horizonteverde.example.org
+  Senha  : Hv@c6498ce53b!
+
+Enzo Moreira | Apelido: Enz
+  E-mail : enzo.moreira@horizonteverde.example.org
+  Senha  : Hv@dd7e43fd3d!
+
+Luana Reis | Apelido: Lulu
+  E-mail : luana.reis@horizonteverde.example.org
+  Senha  : Hv@b4b3bcefad!
+
+Pedro Nunes | Apelido: Pedrinho
+  E-mail : pedro.nunes@horizonteverde.example.org
+  Senha  : Hv@a499e75386!
+
+Alice Pereira | Apelido: Lice
+  E-mail : alice.pereira@horizonteverde.example.org
+  Senha  : Hv@223e631e18!
+
+Davi Mendes | Apelido: Davizinho
+  E-mail : davi.mendes@horizonteverde.example.org
+  Senha  : Hv@ce8e5707fd!
+
+Júlia Ribeiro | Apelido: Juju
+  E-mail : julia.ribeiro@horizonteverde.example.org
+  Senha  : Hv@33bdda1e9e!
+
+Ravi Rocha | Apelido: Rav
+  E-mail : ravi.rocha@horizonteverde.example.org
+  Senha  : Hv@12d9e9fcd1!
+
+Laura Silva | Apelido: Laurinha
+  E-mail : laura.silva@horizonteverde.example.org
+  Senha  : Hv@7626bab418!
+
+Samuel Moraes | Apelido: Samuca
+  E-mail : samuel.moraes@horizonteverde.example.org
+  Senha  : Hv@2f4be7b5c7!
+
+Bianca Souza | Apelido: Bibi
+  E-mail : bianca.souza@horizonteverde.example.org
+  Senha  : Hv@3fc252accc!
+
+Gabriel Dias | Apelido: Gab
+  E-mail : gabriel.dias@horizonteverde.example.org
+  Senha  : Hv@db21ed9138!
+
+
+TURMA DS-2026B — 16 ALUNOS
+------------------------------------------------------------------------------
+Nicole Costa | Apelido: Nicky
+  E-mail : nicole.costa@horizonteverde.example.org
+  Senha  : Hv@64b6626e7b!
+
+Gustavo Barros | Apelido: Guga
+  E-mail : gustavo.barros@horizonteverde.example.org
+  Senha  : Hv@01f1ad6bb6!
+
+Yasmin Mota | Apelido: Yas
+  E-mail : yasmin.mota@horizonteverde.example.org
+  Senha  : Hv@3cd7a1eb8b!
+
+Felipe Duarte | Apelido: Fê
+  E-mail : felipe.duarte@horizonteverde.example.org
+  Senha  : Hv@1723155170!
+
+Helena Santos | Apelido: Lena
+  E-mail : helena.santos@horizonteverde.example.org
+  Senha  : Hv@9ddbbc67e3!
+
+Lucas Torres | Apelido: Luquinhas
+  E-mail : lucas.torres@horizonteverde.example.org
+  Senha  : Hv@5e089ae41b!
+
+Cecília Duarte | Apelido: Ceci
+  E-mail : cecilia.duarte@horizonteverde.example.org
+  Senha  : Hv@1cf3e0e1a3!
+
+Henrique Santos | Apelido: Rique
+  E-mail : henrique.santos@horizonteverde.example.org
+  Senha  : Hv@cc262b0392!
+
+Manuela Torres | Apelido: Manu
+  E-mail : manuela.torres@horizonteverde.example.org
+  Senha  : Hv@86acf7cf12!
+
+Leonardo Campos | Apelido: Leo
+  E-mail : leonardo.campos@horizonteverde.example.org
+  Senha  : Hv@214117d6aa!
+
+Vitória Oliveira | Apelido: Vivi
+  E-mail : vitoria.oliveira@horizonteverde.example.org
+  Senha  : Hv@accccafb02!
+
+Bernardo Prado | Apelido: Bern
+  E-mail : bernardo.prado@horizonteverde.example.org
+  Senha  : Hv@0656abac5f!
+
+Carolina Cardoso | Apelido: Cacá
+  E-mail : carolina.cardoso@horizonteverde.example.org
+  Senha  : Hv@427c29e4bf!
+
+Matheus Almeida | Apelido: Math
+  E-mail : matheus.almeida@horizonteverde.example.org
+  Senha  : Hv@a58f94bbad!
+
+Letícia Lopes | Apelido: Lê
+  E-mail : leticia.lopes@horizonteverde.example.org
+  Senha  : Hv@3488a16bc5!
+
+João Freitas | Apelido: Jota
+  E-mail : joao.freitas@horizonteverde.example.org
+  Senha  : Hv@5d36c0e41c!
+
+
+TURMA ADM-2026A — 14 ALUNOS
+------------------------------------------------------------------------------
+Valentina Moreira | Apelido: Val
+  E-mail : valentina.moreira@horizonteverde.example.org
+  Senha  : Hv@2e9aab7894!
+
+Daniel Reis | Apelido: Dani
+  E-mail : daniel.reis@horizonteverde.example.org
+  Senha  : Hv@d8f02e24a3!
+
+Sarah Nunes | Apelido: Sah
+  E-mail : sarah.nunes@horizonteverde.example.org
+  Senha  : Hv@09de865af1!
+
+Heitor Pereira | Apelido: Hei
+  E-mail : heitor.pereira@horizonteverde.example.org
+  Senha  : Hv@c995f50ce2!
+
+Ana Mendes | Apelido: Aninha
+  E-mail : ana.mendes@horizonteverde.example.org
+  Senha  : Hv@0a6f7921de!
+
+Bruno Ribeiro | Apelido: Bru
+  E-mail : bruno.ribeiro@horizonteverde.example.org
+  Senha  : Hv@bff9c80ef5!
+
+Amanda Rocha | Apelido: Mandy
+  E-mail : amanda.rocha@horizonteverde.example.org
+  Senha  : Hv@93d428852b!
+
+André Silva | Apelido: Deco
+  E-mail : andre.silva@horizonteverde.example.org
+  Senha  : Hv@1c61340e60!
+
+Melissa Moraes | Apelido: Mel
+  E-mail : melissa.moraes@horizonteverde.example.org
+  Senha  : Hv@484021f54e!
+
+Renan Souza | Apelido: Ren
+  E-mail : renan.souza@horizonteverde.example.org
+  Senha  : Hv@4f64f7967e!
+
+Giovanna Dias | Apelido: Gi
+  E-mail : giovanna.dias@horizonteverde.example.org
+  Senha  : Hv@7674e83ac7!
+
+Vinícius Costa | Apelido: Vini
+  E-mail : vinicius.costa@horizonteverde.example.org
+  Senha  : Hv@e46a6e1824!
+
+Esther Barros | Apelido: Teté
+  E-mail : esther.barros@horizonteverde.example.org
+  Senha  : Hv@e4d0bcb389!
+
+Caio Mota | Apelido: Cai
+  E-mail : caio.mota@horizonteverde.example.org
+  Senha  : Hv@1ef828f1ee!

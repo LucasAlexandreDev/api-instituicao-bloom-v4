@@ -147,7 +147,7 @@ router.patch(
 
 // ---| Funcionários |---
 
-router.get('/funcionarios', funcionarioController.listarFuncionarios)
+router.get('/funcionarios', exigirAdministrador, funcionarioController.listarFuncionarios)
 
 router.post(
     '/funcionarios',
