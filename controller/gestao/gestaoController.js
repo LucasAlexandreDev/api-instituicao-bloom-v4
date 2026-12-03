@@ -350,7 +350,7 @@ const criarControlador = (recurso) => {
             })
         } catch (error) {
             await midiaRecurso.descartarMidiaCriada(idMidiaCriada)
-            if (error.code === 'RELACIONAMENTO_NAO_AUTORIZADO') return enviarResposta(response, 'INSTITUICAO_NAO_AUTORIZADA')
+            if (error.code === 'RELACIONAMENTO_NAO_AUTORIZADO') return enviarResposta(response, 'DADOS_INVALIDOS', {}, error.message)
             if (error.code === 'DADOS_INVALIDOS' || error.code === 'ARQUIVO_INVALIDO') return enviarResposta(response, 'DADOS_INVALIDOS', {}, error.message)
             if (error.code === 'LIMITE_ARQUIVO') return enviarResposta(response, 'CORPO_MUITO_GRANDE', {}, error.message)
             return erroInterno(response, error, `criar_${recurso}`)
@@ -395,7 +395,7 @@ const criarControlador = (recurso) => {
             })
         } catch (error) {
             await midiaRecurso.descartarMidiaCriada(idMidiaCriada)
-            if (error.code === 'RELACIONAMENTO_NAO_AUTORIZADO') return enviarResposta(response, 'INSTITUICAO_NAO_AUTORIZADA')
+            if (error.code === 'RELACIONAMENTO_NAO_AUTORIZADO') return enviarResposta(response, 'DADOS_INVALIDOS', {}, error.message)
             if (error.code === 'DADOS_INVALIDOS' || error.code === 'ARQUIVO_INVALIDO') return enviarResposta(response, 'DADOS_INVALIDOS', {}, error.message)
             if (error.code === 'LIMITE_ARQUIVO') return enviarResposta(response, 'CORPO_MUITO_GRANDE', {}, error.message)
             return erroInterno(response, error, `atualizar_${recurso}`)
